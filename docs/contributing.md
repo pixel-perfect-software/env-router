@@ -7,7 +7,8 @@ how to work on the app without touching your real setup, and the rules the code 
 
 Install the tools in the README's [Build from source](../README.md#-build-from-source) section
 (Xcode's command line tools on macOS or the WebKitGTK packages on Linux, rustup, Node.js 24 or
-later, pnpm; or `asdf install` for the Node and pnpm in `.tool-versions`), then:
+later, pnpm; or [mise](https://mise.jdx.dev)'s `mise install` for all of them but the system
+packages: Rust from `rust-toolchain.toml`, and the Node, pnpm and cargo tools in `mise.toml`), then:
 
 ```sh
 git clone https://github.com/pixel-perfect-software/env-router.git
@@ -16,7 +17,8 @@ pnpm install
 ```
 
 The first Rust build installs the toolchain pinned in `rust-toolchain.toml`, with clippy and
-rustfmt. To run the same checks as CI you also want:
+rustfmt. To run the same checks as CI you also want (`mise install` has already brought the cargo
+tools, at CI's versions):
 
 ```sh
 cargo install cargo-deny cargo-machete

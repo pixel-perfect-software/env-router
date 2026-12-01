@@ -6,7 +6,7 @@
 # what to gate on: CI machines differ in speed by 40%, which moves milliseconds but not the ratio.
 # Usage: shim-overhead.sh <envrouter-shim> [max-ratio]   (needs cc, node and hyperfine 2)
 # TRIGGERS (60) trigger folders; PATH_ENTRIES (8) folders on PATH between the shims and the tool,
-# as Homebrew, asdf and the system put there.
+# as Homebrew, mise and the system put there.
 set -eu
 
 shim=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")

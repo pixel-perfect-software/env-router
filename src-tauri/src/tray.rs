@@ -98,8 +98,7 @@ const _: &[u8] = include_bytes!("../icons/tray.png");
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(ICON)
-        .icon_as_template(true)
+        .icon_templated(ICON)
         .tooltip("EnvRouter")
         .menu(&menu(app, ("EnvRouter".into(), None))?)
         .show_menu_on_left_click(true)

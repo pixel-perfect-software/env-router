@@ -1,0 +1,14 @@
+[settings]
+# Rust's one pin is rust-toolchain.toml, which rustup, CI and editors read. mise reads it too
+# (channel, profile, components) rather than repeating the version here, where the
+# RUSTUP_TOOLCHAIN it sets would win over the file whenever the two disagreed.
+idiomatic_version_file_enable_tools = ['rust']
+
+[tools]
+node = '26.14.0'
+pnpm = '12.25.1'
+# The cargo tools CI installs (taiki-e/install-action in ci.yml and release.yml), at its versions.
+cargo-deny = '0.20.2'
+'github:bnjbvr/cargo-machete' = '0.9.2'
+'github:EmbarkStudios/cargo-about' = '0.9.2'
+hyperfine = '2.0.0'

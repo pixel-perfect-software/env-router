@@ -86,7 +86,7 @@ env-router/
 ├── provino.config.ts          # the frontend test runner: a node project and a jsdom window project, and `define`, which supplies import.meta.env (see docs/contributing.md)
 ├── rust-toolchain.toml        # pins the Rust toolchain rustup installs
 ├── deny.toml                  # cargo deny: permissive licences only, RustSec advisories
-└── .tool-versions             # asdf: Node and pnpm versions (CI reads Node from it)
+└── mise.toml                  # mise: Node, pnpm and cargo tool versions (CI reads Node from it)
 ```
 
 Created on the user's machine at runtime: `~/.envrouter/config.json`, `~/.envrouter/bin/` (the
@@ -133,7 +133,7 @@ command of the same name and arguments.
 | Styling         | Tailwind CSS 4 via `@tailwindcss/vite`                                                                                                                                                                                                                                                 |
 | Lint / format   | Biome (TS/JSON/CSS; version in `biome.json`'s `$schema`); `cargo fmt` and clippy (Rust)                                                                                                                                                                                                                                 |
 | Tests           | `cargo test` (Rust, including the built shim and real zsh, bash and fish); Provino (native, `provino.config.ts`): `src/**/*.test.ts` in node, and `src/**/*.test.tsx` (the window rendered against `mockTauri` with Testing Library) in jsdom, as the config's two projects |
-| Package manager | pnpm and Node (versions pinned in `.tool-versions`; pnpm also in `packageManager`)                                                                                                                                                                                              |
+| Package manager | pnpm and Node (versions pinned in `mise.toml`; pnpm also in `packageManager`)                                                                                                                                                                                                   |
 | Platform        | macOS 11+ on Apple Silicon with Safari 16.4+ (the window's WebKit; `vite.config.ts` targets it); Linux x86_64 and aarch64 (glibc of Ubuntu 22.04 or later), WSL 2 included                                                                                                             |
 
 ## Commands
