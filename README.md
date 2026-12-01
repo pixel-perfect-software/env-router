@@ -164,8 +164,9 @@ You need, once:
 5. cargo-about, which writes the third-party notices every build carries:
    `cargo install --locked --features cli cargo-about`
 
-(With [mise](https://mise.jdx.dev), `mise install` sets up the Node, pnpm and cargo-about versions
-pinned in `mise.toml` instead of steps 3 to 5.)
+(With [mise](https://mise.jdx.dev), `mise install` sets up the Rust toolchain in `rust-toolchain.toml`,
+through rustup, and the Node, pnpm and cargo-about versions pinned in `mise.toml`, instead of
+steps 2 to 5.)
 
 Then clone and build:
 

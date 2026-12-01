@@ -7,8 +7,8 @@ how to work on the app without touching your real setup, and the rules the code 
 
 Install the tools in the README's [Build from source](../README.md#-build-from-source) section
 (Xcode's command line tools on macOS or the WebKitGTK packages on Linux, rustup, Node.js 24 or
-later, pnpm; or [mise](https://mise.jdx.dev)'s `mise install` for the Node, pnpm and cargo tools
-pinned in `mise.toml`), then:
+later, pnpm; or [mise](https://mise.jdx.dev)'s `mise install` for all of them but the system
+packages: Rust from `rust-toolchain.toml`, and the Node, pnpm and cargo tools in `mise.toml`), then:
 
 ```sh
 git clone https://github.com/pixel-perfect-software/env-router.git
