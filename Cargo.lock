@@ -1097,7 +1097,7 @@ dependencies = [
  "clap",
  "envrouter-core",
  "envrouter-ops",
- "nix",
+ "nix 0.32.0",
  "serde",
  "serde_json",
  "tokio",
@@ -1135,7 +1135,7 @@ dependencies = [
  "envrouter-keychain",
  "http",
  "jsonc-parser",
- "nix",
+ "nix 0.32.0",
  "process-wrap",
  "rmcp",
  "serde",
@@ -2554,6 +2554,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
 name = "num"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3142,7 +3154,7 @@ checksum = "89291549ac1d51b93677833a3de18d4ad0bc97b25cbea8a7b3dc5377c3990dab"
 dependencies = [
  "futures",
  "indexmap 2.14.2",
- "nix",
+ "nix 0.31.4",
  "tokio",
  "tracing",
  "windows",
