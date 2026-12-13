@@ -536,7 +536,7 @@ Parked.
    worktree trusted only through its main repository.
 8. **#163: SSE marked deprecated, and Claude's `ws` servers.** SSE has been eligible for removal
    since about 2026-09-03 (three months after SEP-2596 went Final, not a 12-month window); `ws`
-   is Claude's alone and outside the spec. Built in #<PR> (`CONFIG_VERSION` 8): the editor, the
+   is Claude's alone and outside the spec. Built in #213 (`CONFIG_VERSION` 8): the editor, the
    server list, the import review and the catalog row say SSE is deprecated in text, a `ws`
    transport is rendered for Claude only (`McpDialect::takes`, mirrored for the window in
    `src/lib/transports.json`), and the profile inspector no longer names an agent as loading a
