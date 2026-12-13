@@ -343,7 +343,8 @@ describe('focus', () => {
   })
 
   it('stays on a switch while it turns a shell on or off', async () => {
-    const user = await open('?scenario=populated')
+    // At the real pace: the test pace leaves the toggle in flight for 3 ms, which a slow runner's click outlasts.
+    const user = await open('?scenario=populated&pace=real')
     await user.click(await screen.findByRole('button', { name: /Shells/ }))
     const toggle = screen.getByRole('switch', { name: 'EnvRouter in bash' })
     await user.click(toggle)
