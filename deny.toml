@@ -15,23 +15,19 @@ all-features = false
 [advisories]
 # RustSec advisories for anything in the graph fail the check; yanked crates do too.
 yanked = "deny"
+# Unmaintained notices for every crate in the graph, not just the workspace's own dependencies:
+# cargo-deny 0.22 narrowed the default to `workspace`, which would hide the transitive ones below.
+unmaintained = "all"
 # Each entry is an unmaintained notice with no maintained release to move to yet, reached only
 # through a dependency EnvRouter can't swap on its own. Drop an entry when its way out ships;
 # `cargo deny check` warns once an entry matches nothing.
 ignore = [
-  # zbus 5's wire and name crates, folded into zbus 6 (2026-10-16). Reached on Linux through
-  # secret-service 5.2.0 (the keyring, its latest release) and tauri-plugin-opener 2.7.0, both
-  # still on zbus 5. Gone when both move to zbus 6.
-  { id = "RUSTSEC-2026-0370", reason = "zvariant: in zbus 6 as `wire`; secret-service and tauri-plugin-opener are on zbus 5" },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names: in zbus 6 as `names`; secret-service and tauri-plugin-opener are on zbus 5" },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: in zbus 6; secret-service and tauri-plugin-opener are on zbus 5" },
-  # A proc macro, so build time only, from gtk-rs 0.18 (glib-macros, gtk3-macros), the GTK 3
-  # bindings under Tauri's Linux webview. Gone when Tauri moves off gtk-rs 0.18.
-  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: build-time only, through gtk-rs 0.18 under Tauri on Linux" },
-  # chrono, unmaintained (chronotope/chrono#1768; jiff and time are the suggested replacements).
-  # Reached only through rmcp, the MCP client behind the server check, which requires it in every
-  # 3.x release (3.11.0 the latest). Gone when rmcp moves off chrono.
-  { id = "RUSTSEC-2026-0543", reason = "chrono: a required dependency of every rmcp 3.x, the server check's MCP client" },
+  # zbus 5's wire and name crates, folded into zbus 6 (2026-10-16). Reached on Linux only through
+  # tauri-plugin-opener 2.7.3 (its latest release), still on zbus 5; the keyring's secret-service
+  # moved to zbus 6 in 6.0.0. Gone when the opener moves to zbus 6.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant: in zbus 6 as `wire`; tauri-plugin-opener is on zbus 5" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names: in zbus 6 as `names`; tauri-plugin-opener is on zbus 5" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: in zbus 6; tauri-plugin-opener is on zbus 5" },
 ]
 
 [licenses]
