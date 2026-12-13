@@ -551,7 +551,12 @@ Parked.
    verified: that an empty variable is ignored (Copilot isn't installed on the dev machine), the
    Codespaces exception, the `gh auth token` fallback, WSL and a Linux desktop.
 10. **#165: the docs say what each home leaves shared** (Copilot's Keychain items, Codex's MCP
-    OAuth tokens) and that Copilot's policies apply to injected servers.
+    OAuth tokens, and Copilot's skills folder) and that Copilot's policies apply to injected servers.
+    Built in #<PR>: README's "What a home leaves shared" section, a line in Privacy and security,
+    and a "A server is missing in Copilot" troubleshooting row. Rechecked on 2026-12-13:
+    github/copilot-cli#4636 (injected servers removed at startup on 1.0.81 and 1.0.84, Windows) was
+    closed on 2026-11-29 because GitHub couldn't reproduce it on macOS, Linux or Windows CI, so the
+    docs don't claim the drop; the row suggests `--log-level all` for a server that still goes missing.
 11. **#166: the catalog looks servers up in the official MCP Registry** (v0.1, still preview;
     50,434 entries, so no full snapshot), mapping `registryType` rather than the mostly absent
     `runtimeHint`.

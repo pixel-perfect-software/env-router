@@ -43,8 +43,9 @@ selection of MCP servers from a library you keep in the app:
 
 ## ✨ Features
 
-- 👤 **Per-folder accounts.** Each profile points an agent at its own config folder, so logins,
-  settings and history stay separate. The deepest matching folder picks the profile.
+- 👤 **Per-folder accounts.** Each profile points an agent at its own config folder, so settings and
+  history stay separate, and so do most logins ([what a home still shares](#-what-a-home-leaves-shared)).
+  The deepest matching folder picks the profile.
 - 🔌 **Per-folder MCP servers.** Keep one server library and choose which profiles load each
   server. Turn off individual tools per profile once a check has listed them.
 - 📥 **Import, paste and catalog.** Bring in the servers your agents already define (EnvRouter only
@@ -333,6 +334,21 @@ server, and nothing is written to disk for it. That has some consequences:
 - **Sign-ins are Codex's:** `codex mcp login <name>`. They're kept in the system's keyring by
   server name and URL, so every profile shares them.
 
+### 🤝 What a home leaves shared
+
+An agent's config folder holds its settings, history and its list of signed-in accounts, so those
+are separate per profile. Some things live outside it, and a profile's variable doesn't move them:
+
+- 🔑 **Copilot CLI**, on macOS, keeps its login in the Keychain under the service `copilot-cli` and its MCP
+  OAuth tokens under `copilot-mcp-oauth`. A new home starts signed out (its signed-in list is in
+  its own config), but the same GitHub account signed into two homes shares one item, and MCP OAuth
+  tokens are shared by every home. Its cache stays in `~/Library/Caches/copilot`.
+- 📚 **Copilot's skills in `~/.agents/skills`** are read only when `COPILOT_HOME` is unset or is
+  `~/.copilot`, so under a profile's own home they silently drop out. `COPILOT_SKILLS_DIRS`
+  (comma-separated) still adds folders under a custom home.
+- 🧵 **Codex CLI** shares its MCP OAuth tokens across homes on macOS and Linux, and reads
+  `~/.agents/skills` whatever `CODEX_HOME` is, so every Codex profile sees those skills.
+
 ### 🧰 Check a server and turn tools off
 
 **Check Server** starts the server (or calls its URL), lists its tools and stops it again. Once a
@@ -545,6 +561,9 @@ on the server:
   and each time the helper changes; choose **Always Allow**). The protection is against
   accidental exposure, such as the agent's environment, its logs and the commands it runs, not
   against another program you run.
+- **Some logins and tokens are shared between profiles**: Copilot's login and MCP OAuth tokens
+  (Keychain) and Codex's MCP OAuth tokens. [What a home leaves shared](#-what-a-home-leaves-shared)
+  has the list.
 - **An allowlist that matches a server's exact command** sees `envrouter-keychain exec <file>`
   instead of that command, for a server that needs a secret. An administrator who keeps such a
   list has to allow the helper (the server's real command is then not checked), or the server's
@@ -560,6 +579,7 @@ on the server:
 | You want one run without EnvRouter's MCP servers                                                                          | `ENVROUTER_MCP=0 claude`, or pass `--strict-mcp-config` to `claude`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Claude Code exits at startup with `You cannot dynamically configure MCP servers when an enterprise MCP config is present` | Your organization manages MCP servers on this machine (`managed-mcp.json` in `/Library/Application Support/ClaudeCode/` or `/etc/claude-code/`). EnvRouter leaves its servers off wherever that file exists and says so when `claude` starts; the folder still gets its profile's config.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | An MCP server doesn't show in `claude mcp list` or `copilot mcp list`                                                     | Expected: those commands don't list servers passed on the command line. Use `/mcp` inside the agent. `codex mcp list` does show them, unmarked, along with the ones in Codex's own config.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| A server is missing in Copilot | Copilot applies its own policies to injected servers, as to your own: the organisation's third-party MCP switch ("Third-party MCP servers are disabled by your organization's Copilot policy"), enterprise `allowedMcpServers` / `deniedMcpServers` ("Blocked by enterprise MCP policy" in `/mcp`), and `disabledMcpServers` from user settings, `/mcp disable` or a repo's `.github/copilot/settings.json`. `copilot mcp list` never shows injected servers; `/mcp` does. Codex's `codex mcp list` does show them. If one still goes missing, start `copilot` with `--log-level all` and look for it in the log. |
 | Every `codex` command in a folder fails with `url is not supported for stdio` (or the reverse)                            | A profile's server and one in Codex's `config.toml` (or a trusted project's `.codex/config.toml`) share a name but not a transport, and Codex merges the two. EnvRouter warns when you save, and Check Folder shows it as "codex won't start here" with the file to open; `envrouter check` prints it and exits 1. Rename one, or run `ENVROUTER_MCP=0 codex` to skip EnvRouter's servers for that run.                                                                                                                                                                                                                                                                                                                                                  |
 | Codex has no shared background server in a folder                                                                         | Expected where the profile has MCP servers: Codex runs without it when given any configuration override. Folders with no servers, and `codex queue`, `archive`, `unarchive`, `delete` and `remote-control` everywhere, are unaffected.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Saving a secret fails on Linux with "there's no Secret Service"                                                           | Install and start GNOME Keyring or KWallet, then save again. Until then a remote server that needs a secret is left out, and a command server that needs one doesn't start (the agent shows it as failed); the rest still load.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
