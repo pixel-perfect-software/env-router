@@ -26,7 +26,7 @@ describe('the server list', () => {
     ['package, which is in the arguments', '@modelcontextprotocol', ['github', 'postgres']],
   ])('filters by %s', async (_rule, query, expected) => {
     const user = await openServers()
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     await user.type(filter(), query)
     expect(listed()).toEqual(expected)
   })
@@ -38,7 +38,7 @@ describe('the server list', () => {
     expect(listed()).toEqual([])
 
     await user.click(screen.getByRole('button', { name: 'Clear Filter' }))
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     expect(document.activeElement).toBe(filter())
   })
 
@@ -46,7 +46,7 @@ describe('the server list', () => {
     const user = await openServers()
     await user.type(filter(), 'docker')
     await user.keyboard('{Escape}')
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     expect((filter() as HTMLInputElement).value).toBe('')
   })
 
@@ -107,7 +107,7 @@ describe('the server list', () => {
   it('reads the count as "of", not as a slash, to a screen reader', async () => {
     const user = await openServers()
     await user.type(filter(), 'docker')
-    expect(screen.getByText('1 of 6')).toBeTruthy()
+    expect(screen.getByText('1 of 8')).toBeTruthy()
   })
 
   it('duplicates the server it was opened on into a new one', async () => {
@@ -220,7 +220,7 @@ describe('the server list', () => {
     await user.type(name, 'fast')
     await user.click(within(screen.getByRole('form', { name: 'Edit slow' })).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect((filter() as HTMLInputElement).value).toBe(''))
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     await waitFor(() => expect(document.activeElement).toBe(row('fast')))
   })
 

@@ -145,14 +145,14 @@ describe('arrow keys in a list', () => {
   it('move through the server list, Home and End too, which is one Tab stop that Tab leaves', async () => {
     const user = await openServers()
     const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-server]'))
-    expect(rows).toHaveLength(6)
+    expect(rows).toHaveLength(8)
     expect(stops(rows)).toEqual([rows[0]])
 
     rows[0].focus()
     await user.keyboard('{ArrowDown}{ArrowDown}')
     expect(document.activeElement).toBe(rows[2])
     await user.keyboard('{End}{ArrowDown}')
-    expect(document.activeElement).toBe(rows[5])
+    expect(document.activeElement).toBe(rows[7])
     await user.keyboard('{Home}{ArrowUp}')
     expect(document.activeElement).toBe(rows[0])
 
@@ -160,14 +160,14 @@ describe('arrow keys in a list', () => {
     // goes on to that row's menu button and then out, not to the open server's row.
     await user.click(rows[1])
     await user.keyboard('{End}')
-    expect(stops(rows)).toEqual([rows[5]])
+    expect(stops(rows)).toEqual([rows[7]])
     await user.tab()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: `Actions for ${rows[5].dataset.server}` }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: `Actions for ${rows[7].dataset.server}` }))
     await user.tab()
     expect(screen.getByRole('complementary', { name: 'MCP servers' }).contains(document.activeElement)).toBe(false)
 
     // Back in, Tab lands where the user last was, not on the open server. A click that leaves no focus (WebKit's) moves it too.
-    expect(stops(rows)).toEqual([rows[5]])
+    expect(stops(rows)).toEqual([rows[7]])
     fireEvent.click(rows[1])
     expect(stops(rows)).toEqual([rows[1]])
   })

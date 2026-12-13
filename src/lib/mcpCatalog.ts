@@ -25,7 +25,8 @@ export type Access = 'secret' | 'mcp' | 'own' | 'none'
 export const accessOf = (entry: CatalogEntry): Access => (entry.secrets ? 'secret' : (entry.signIn ?? 'none'))
 
 /** Whether it runs on this machine: a command, or a server the user runs at a loopback address. */
-export const isLocal = (server: McpServer) => server.transport === 'stdio' || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(server.url)
+export const isLocal = (server: McpServer) =>
+  server.transport === 'stdio' || /^(https?|wss?):\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(server.url)
 
 export interface CatalogFilter {
   query: string

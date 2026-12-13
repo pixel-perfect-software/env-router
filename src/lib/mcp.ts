@@ -4,7 +4,8 @@
 import type { PlatformInfo } from './platform'
 import { listOf, matchesWords } from './text'
 import { KNOWN_TOOLS, toolLabel } from './tools'
-import type { ConfigState, McpServer, McpValue, Profile } from './types'
+import transports from './transports.json'
+import type { ConfigState, McpDialect, McpServer, McpValue, Profile } from './types'
 
 export type Transport = McpServer['transport']
 
@@ -12,7 +13,25 @@ export const TRANSPORTS: [Transport, string][] = [
   ['stdio', 'Command'],
   ['http', 'HTTP'],
   ['sse', 'SSE'],
+  ['ws', 'WebSocket'],
 ]
+
+/** `McpDialect::takes`, from `transports.json`: a Rust test holds the file to what each dialect renders. */
+export const dialectTakes = (dialect: McpDialect, transport: Transport): boolean =>
+  (transports satisfies Record<McpDialect, string[]>)[dialect].includes(transport)
+
+/** The labels of the agents with an MCP descriptor that skip `transport`, in registry order. */
+export const skippedBy = (transport: Transport): string[] =>
+  KNOWN_TOOLS.filter((t) => t.mcp && !dialectTakes(t.mcp.dialect, transport)).map((t) => toolLabel(t.command))
+
+/** The one sentence every surface shows about a transport, or null when nothing needs saying. */
+export function transportCaveat(transport: Transport): string | null {
+  const skipped = skippedBy(transport)
+  const loaders = KNOWN_TOOLS.filter((t) => t.mcp && dialectTakes(t.mcp.dialect, transport)).map((t) => toolLabel(t.command))
+  if (transport === 'sse') return `Deprecated in the MCP spec; ${listOf(skipped)} ${skipped.length > 1 ? "don't" : "doesn't"} load it.`
+  if (skipped.length === 0) return null
+  return `Only ${listOf(loaders)} ${loaders.length > 1 ? 'load' : 'loads'} it.`
+}
 
 /** The rule `config::is_file_name` enforces: the name becomes a file and part of `mcp__<server>__<tool>`. */
 export const SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/
@@ -154,7 +173,9 @@ export function serverOf(draft: ServerDraft, canLock: boolean): { server: McpSer
     }
     return { server: { transport: 'stdio', command: draft.command.trim(), args, env: env.values }, secrets }
   }
-  if (!/^https?:\/\/\S/.test(draft.url.trim())) return { error: 'Enter a URL starting with https:// or http://.', field: 'url' }
+  if (draft.transport === 'ws') {
+    if (!/^wss?:\/\/\S/.test(draft.url.trim())) return { error: 'Enter a URL starting with wss:// or ws://.', field: 'url' }
+  } else if (!/^https?:\/\/\S/.test(draft.url.trim())) return { error: 'Enter a URL starting with https:// or http://.', field: 'url' }
   const headers = named(draft.headers, 'header', 'headers')
   if ('error' in headers) return headers
   return { server: { transport: draft.transport, url: draft.url.trim(), headers: headers.values }, secrets }
