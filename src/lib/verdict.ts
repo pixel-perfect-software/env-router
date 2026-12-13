@@ -127,6 +127,22 @@ export function verdictOf(
           action,
         }
       }
+      // The agent signs in with the first of these variables a new terminal exports, ahead of the login saved in the folder the profile sets.
+      if (check.loginOverrides.length > 0 && check.value) {
+        const [first] = check.loginOverrides
+        // After `sets` and its `via`, which stay paired as in every other verdict.
+        const account = [...values]
+        const after = values.findIndex((v) => v.label === 'via')
+        account.splice((after === -1 ? values.findIndex((v) => v.label === 'sets') : after) + 1, 0, { label: 'account', value: first })
+        return {
+          tone: 'warn',
+          headline: `Routed to ${check.profile}`,
+          // What to do comes first, so a short window's one-line note still says it.
+          note: `Unset ${listOf(check.loginOverrides)} to use the login in ${tildify(check.value, home)}: new ${name} windows set ${first}, and ${tool} signs in with it.${managed ? ` Also, ${managed}.` : ''}`,
+          values: account,
+          action: { kind: 'recheck' },
+        }
+      }
       if (managed)
         return { tone: 'ok', headline: `Routed to ${check.profile}`, note: `${check.profile} sets ${tool}'s config, but ${managed}.`, values }
       return { tone: 'ok', headline: `Routed to ${check.profile}`, values }

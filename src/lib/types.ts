@@ -239,6 +239,8 @@ export type FolderCheck =
       mcpManagedBy: string | null
       /** Servers the shim adds that one of the agent's own files defines with the other transport (a command, a URL), which the agent won't start with. `file`: that file; `openable`: whether Open will open it (only files in the home folder). */
       mcpClashes: { server: string; file: string; openable: boolean }[]
+      /** The agent's login-override variables (`loginOverrides` in agents.json) that a new terminal exports non-empty, highest precedence first: the agent takes its account from the first, ahead of the login in its routed folder. Names only: the shell tests each and never prints a value. */
+      loginOverrides: string[]
       /** The run goes through an alias with the tool's name that runs the tool itself (`alias claude='claude --model opus'`): what it expands to. */
       viaAlias: string | null
       real: string

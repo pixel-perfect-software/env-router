@@ -34,7 +34,14 @@
 //   each with a top-level `mcpServers` or as a bare table of named servers (0.0.401). Not
 //   `servers`, and not `.vscode/mcp.json` (removed in 1.0.22). Import reads trigger folders only,
 //   with no walk up to the repository root and no trust check, as for Claude.
-//   `optionsBeforeSubcommand` is null; it skips no subcommand.
+//   `optionsBeforeSubcommand` is null; it skips no subcommand. `loginOverrides`, from the docs'
+//   "Authenticate Copilot CLI" page (checked 2026-12-13): the lookup order is COPILOT_GITHUB_TOKEN,
+//   GH_TOKEN, GITHUB_TOKEN, then the saved login, and "an environment variable silently overrides a
+//   stored OAuth token". Registry data for the folder check alone, so `withAgents` leaves it out of
+//   `config.agents`. An empty variable is read as unset, from the Codespaces exception's "nonempty
+//   value" (not checked on the binary). That exception (a `ghu_`/`ghs_` GITHUB_TOKEN loses to a stored
+//   login there) and the `gh auth token` fallback aren't reported: the first would mean reading a value,
+//   which the check never does.
 // - codex: `CODEX_HOME` holds config.toml and its trust list, auth.json (or the keyring entry
 //   `Codex Auth`, keyed by a hash of the folder), sessions, history, logs and the SQLite state
 //   (0.164.0, run with a scratch home). Not MCP OAuth tokens, which the OS keyring keeps by server
@@ -92,6 +99,8 @@ export interface KnownTool {
   defaultPath: string
   /** The vendor's one-line install command, shown when the agent isn't on PATH. */
   install?: string
+  /** Variables that, set non-empty in a terminal, replace the login in the agent's routed folder, highest precedence first. Registry data for the folder check; never saved into config.agents. */
+  loginOverrides?: string[]
   /** One short line when the variable behaves unlike a plain config folder. */
   note?: string
   /** How the shim hands the agent a profile's MCP servers. Without one, the agent gets none. */

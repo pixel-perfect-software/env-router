@@ -45,6 +45,7 @@
     "envVar": "COPILOT_HOME",
     "defaultPath": "~/.copilot",
     "install": "curl -fsSL https://gh.io/copilot-install | bash",
+    "loginOverrides": ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"],
     "mcp": {
       "dialect": "copilot",
       "configArg": "--additional-mcp-config=@",

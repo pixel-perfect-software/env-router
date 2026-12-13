@@ -160,26 +160,43 @@ impl Shell {
     /// the prompt hooks once, then prints what the shell exports of [`SHIM_VARS`], how `tool`
     /// resolves and the PATH. `tool` has passed `is_command_name`, so it's safe to interpolate.
     /// The variables are asked of `printenv`, a child like the tool, so one set without being
-    /// exported doesn't count.
-    fn probe(self, tool: &str) -> String {
+    /// exported doesn't count. After the [`SHIM_VARS`] it prints, for each of `presence` (names that
+    /// passed `is_env_var_name`), only [`SET_MARK`] and the name when the shell exports it
+    /// non-empty: the value goes into a test inside the shell, never to EnvRouter. Tracing is
+    /// turned off first and again just before those tests, so neither a startup file's `set -x`
+    /// nor a prompt hook's can put a tested value on stderr.
+    fn probe(self, tool: &str, presence: &[String]) -> String {
         let hooks = self.prompt_hooks();
         let vars = SHIM_VARS.join(" ");
+        let names = presence.join(" ");
+        let (off, set) = match self {
+            Shell::Zsh => ("unsetopt xtrace 2>/dev/null; ", format!("for __envrouter_var in {names}; do [[ -n \"$(command printenv $__envrouter_var)\" ]] && print -r -- \"{SET_MARK}$__envrouter_var\"; done; ")),
+            Shell::Bash => ("set +x; ", format!("for __envrouter_var in {names}; do [ -n \"$(command printenv \"$__envrouter_var\")\" ] && printf '%s\\n' \"{SET_MARK}$__envrouter_var\"; done; ")),
+            Shell::Fish => ("set -e fish_trace; ", format!("for __envrouter_var in {names}; set -l __envrouter_value (command printenv $__envrouter_var); and test -n \"$__envrouter_value\"; and printf '%s\\n' \"{SET_MARK}$__envrouter_var\"; end; ")),
+        };
+        // Off again right before the tests: a prompt hook, which runs after the startup files, may
+        // have turned tracing back on.
+        let set = if presence.is_empty() {
+            String::new()
+        } else {
+            format!("{off}{set}")
+        };
         match self {
             // `whence -v` names the file a function came from: "claude is a shell function
             // from /Users/me/.zshrc". A zsh probe runs as a script file, not with `-c` (see
             // `start`): only a script's commands run at the shell's top level, and direnv's hook
             // does nothing elsewhere.
             Shell::Zsh => format!(
-                "print -r -- \"{STARTUP_PATH}$PATH\"; {hooks}; for __envrouter_var in {vars}; do __envrouter_value=$(command printenv $__envrouter_var) && print -r -- \"{ENV_MARK}$__envrouter_var=$__envrouter_value\"; done; print -r -- \"{KIND}$(whence -w -- {tool})\"; print -r -- \"{ORIGIN}$(whence -v -- {tool})\"; print -r -- \"{ALIAS}${{aliases[{tool}]}}\"; print -r -- \"{PATH_MARK}$PATH\""
+                "{off}print -r -- \"{STARTUP_PATH}$PATH\"; {hooks}; for __envrouter_var in {vars}; do __envrouter_value=$(command printenv $__envrouter_var) && print -r -- \"{ENV_MARK}$__envrouter_var=$__envrouter_value\"; done; {set}print -r -- \"{KIND}$(whence -w -- {tool})\"; print -r -- \"{ORIGIN}$(whence -v -- {tool})\"; print -r -- \"{ALIAS}${{aliases[{tool}]}}\"; print -r -- \"{PATH_MARK}$PATH\""
             ),
             // With extdebug, `declare -F` prints "claude 12 /Users/me/.bashrc".
             Shell::Bash => format!(
-                "printf '%s\\n' \"{STARTUP_PATH}$PATH\"; {hooks}; for __envrouter_var in {vars}; do __envrouter_value=$(command printenv \"$__envrouter_var\") && printf '%s\\n' \"{ENV_MARK}$__envrouter_var=$__envrouter_value\"; done; printf '%s\\n' \"{KIND}$(type -t -- {tool})\" \"{ORIGIN}$(shopt -s extdebug; declare -F -- {tool} 2>/dev/null)\" \"{ALIAS}$(alias -- {tool} 2>/dev/null)\" \"{PATH_MARK}$PATH\""
+                "{off}printf '%s\\n' \"{STARTUP_PATH}$PATH\"; {hooks}; for __envrouter_var in {vars}; do __envrouter_value=$(command printenv \"$__envrouter_var\") && printf '%s\\n' \"{ENV_MARK}$__envrouter_var=$__envrouter_value\"; done; {set}printf '%s\\n' \"{KIND}$(type -t -- {tool})\" \"{ORIGIN}$(shopt -s extdebug; declare -F -- {tool} 2>/dev/null)\" \"{ALIAS}$(alias -- {tool} 2>/dev/null)\" \"{PATH_MARK}$PATH\""
             ),
             // An empty command substitution would drop the whole argument in fish, so each
             // value goes through a variable. `set` passes on the status of its substitution.
             Shell::Fish => format!(
-                "set -l startup (string join : $PATH); {hooks}; for __envrouter_var in {vars}; set -l __envrouter_value (command printenv $__envrouter_var); and printf '%s\\n' \"{ENV_MARK}$__envrouter_var=$__envrouter_value\"; end; set -l kind (type -t {tool} 2>/dev/null); set -l origin (functions --details {tool} 2>/dev/null); printf '%s\\n' \"{STARTUP_PATH}$startup\" \"{KIND}$kind\" \"{ORIGIN}$origin\" \"{PATH_MARK}\"(string join : $PATH)"
+                "{off}set -l startup (string join : $PATH); {hooks}; for __envrouter_var in {vars}; set -l __envrouter_value (command printenv $__envrouter_var); and printf '%s\\n' \"{ENV_MARK}$__envrouter_var=$__envrouter_value\"; end; {set}set -l kind (type -t {tool} 2>/dev/null); set -l origin (functions --details {tool} 2>/dev/null); printf '%s\\n' \"{STARTUP_PATH}$startup\" \"{KIND}$kind\" \"{ORIGIN}$origin\" \"{PATH_MARK}\"(string join : $PATH)"
             ),
         }
     }
@@ -516,6 +533,8 @@ const WORD: &str = "__ENVROUTER_WORD__=";
 const ZDOTDIR_MARK: &str = "__ENVROUTER_ZDOTDIR__=";
 /// One of [`SHIM_VARS`] as the shell exports it after its prompt hooks, as `NAME=value`.
 const ENV_MARK: &str = "__ENVROUTER_ENV__=";
+/// A login-override variable the shell exports non-empty: its name, never its value.
+const SET_MARK: &str = "__ENVROUTER_SET__=";
 
 /// What running `tool` in `folder` would do in a fresh terminal window.
 #[derive(Debug, PartialEq, Serialize)]
@@ -540,6 +559,11 @@ pub enum FolderCheck {
         /// Servers the profile hands the agent that its own files define with the other
         /// transport, so it won't start. Empty here: `commands::check_folder` fills it in.
         mcp_clashes: Vec<McpClash>,
+        /// The agent's login-override variables (`loginOverrides` in agents.json) that a new
+        /// terminal exports non-empty, highest precedence first: the agent takes its account
+        /// from the first, ahead of the login in its routed folder. Names only: the shell tests
+        /// each and never prints a value.
+        login_overrides: Vec<String>,
         /// The run goes through an alias with the tool's name that runs the tool itself, as
         /// `alias claude='claude --model opus'` does: what it expands to.
         via_alias: Option<String>,
@@ -916,11 +940,27 @@ fn ask_login_shell(shell: Shell, home: &Path, commands: &[String]) -> Result<Log
 /// Starts the shell the way a new terminal window does (interactive, and a login shell where
 /// terminals start one) in `folder`, runs its prompt
 /// hooks once, asks it how `tool` resolves, then asks the shim, run with that shell's PATH,
-/// how it would route. Nothing here runs the real tool.
-pub fn check_folder(shell: Shell, home: &Path, folder: &Path, tool: &str) -> Result<FolderCheck> {
+/// how it would route. Nothing here runs the real tool. `login_vars` are the agent's
+/// login-override variables, highest precedence first; the answer names those the shell exports
+/// non-empty.
+pub fn check_folder(
+    shell: Shell,
+    home: &Path,
+    folder: &Path,
+    tool: &str,
+    login_vars: &[String],
+) -> Result<FolderCheck> {
     if !config::is_command_name(tool) {
         return Err(Error::Invalid(format!(
             "\"{tool}\" isn't a valid command name."
+        )));
+    }
+    if let Some(name) = login_vars
+        .iter()
+        .find(|name| !config::is_env_var_name(name))
+    {
+        return Err(Error::Invalid(format!(
+            "\"{name}\" isn't a valid variable name."
         )));
     }
     if !folder.is_dir() {
@@ -929,7 +969,7 @@ pub fn check_folder(shell: Shell, home: &Path, folder: &Path, tool: &str) -> Res
             folder.display()
         )));
     }
-    let output = shell.start(home, folder, &shell.probe(tool))?;
+    let output = shell.start(home, folder, &shell.probe(tool, login_vars))?;
 
     // A marker may follow output a startup file printed without a newline.
     let field = |mark: &str| {
@@ -1006,6 +1046,17 @@ pub fn check_folder(shell: Shell, home: &Path, folder: &Path, tool: &str) -> Res
             None => explain.env_remove(name),
         };
     }
+    // In the asked order, so precedence holds whatever order the shell printed.
+    let login_overrides = login_vars
+        .iter()
+        .filter(|name| {
+            output.stdout.lines().any(|line| {
+                line.split_once(SET_MARK)
+                    .is_some_and(|(_, found)| found.trim() == name.as_str())
+            })
+        })
+        .cloned()
+        .collect();
     let output = run(explain, Duration::from_secs(5))?;
     if output.code == Some(i32::from(EXIT_TOOL_NOT_FOUND)) {
         return Ok(FolderCheck::NotInstalled);
@@ -1029,6 +1080,7 @@ pub fn check_folder(shell: Shell, home: &Path, folder: &Path, tool: &str) -> Res
         mcp: explanation.mcp,
         mcp_managed_by: explanation.mcp_managed_by,
         mcp_clashes: Vec::new(),
+        login_overrides,
         via_alias: alias.map(|(expansion, _)| expansion),
         real: explanation.real,
     })
@@ -1466,10 +1518,11 @@ mod tests {
                     file: "/h/.codex/config.toml".into(),
                     openable: true,
                 }],
+                login_overrides: vec!["GH_TOKEN".into()],
                 via_alias: Some("t -v".into()),
                 real: "/bin/t".into(),
             }),
-            r#"{"status":"routed","profile":null,"profileId":null,"envVar":"V","value":"/x","mcp":["github"],"mcpManagedBy":null,"mcpClashes":[{"server":"github","file":"/h/.codex/config.toml","openable":true}],"viaAlias":"t -v","real":"/bin/t"}"#
+            r#"{"status":"routed","profile":null,"profileId":null,"envVar":"V","value":"/x","mcp":["github"],"mcpManagedBy":null,"mcpClashes":[{"server":"github","file":"/h/.codex/config.toml","openable":true}],"loginOverrides":["GH_TOKEN"],"viaAlias":"t -v","real":"/bin/t"}"#
         );
         assert_eq!(
             json(&Preview {
@@ -1769,7 +1822,7 @@ mod tests {
     }
 
     fn check(home: &Path) -> FolderCheck {
-        check_folder(Shell::Zsh, home, &home.join("work/app"), "claude").unwrap()
+        check_folder(Shell::Zsh, home, &home.join("work/app"), "claude", &[]).unwrap()
     }
 
     #[test]
@@ -1798,6 +1851,7 @@ mod tests {
                 mcp: Vec::new(),
                 mcp_managed_by: None,
                 mcp_clashes: Vec::new(),
+                login_overrides: Vec::new(),
                 via_alias: None,
                 real: home.join("bin/claude").display().to_string(),
             }
@@ -1852,7 +1906,8 @@ mod tests {
         )
         .unwrap();
         set_integration(Shell::Bash, &home, true).unwrap();
-        let check = check_folder(Shell::Bash, &home, &home.join("work/app"), "claude").unwrap();
+        let check =
+            check_folder(Shell::Bash, &home, &home.join("work/app"), "claude", &[]).unwrap();
         assert!(
             matches!(
                 check,
@@ -1925,7 +1980,8 @@ mod tests {
         let profile = first_bash_file(&home);
         fs::write(&profile, "export PATH=\"$HOME/bin:$PATH\"\n").unwrap();
         set_integration(Shell::Bash, &home, true).unwrap();
-        let check = || check_folder(Shell::Bash, &home, &home.join("work/app"), "claude").unwrap();
+        let check =
+            || check_folder(Shell::Bash, &home, &home.join("work/app"), "claude", &[]).unwrap();
         assert!(
             matches!(check(), FolderCheck::Routed { ref profile, .. } if profile.as_deref() == Some("Work")),
             "{:?}",
@@ -1956,7 +2012,8 @@ mod tests {
         fs::create_dir_all(config.parent().unwrap()).unwrap();
         fs::write(&config, "set -gx PATH $HOME/bin $PATH\n").unwrap();
         set_integration(Shell::Fish, &home, true).unwrap();
-        let check = || check_folder(Shell::Fish, &home, &home.join("work/app"), "claude").unwrap();
+        let check =
+            || check_folder(Shell::Fish, &home, &home.join("work/app"), "claude", &[]).unwrap();
         assert!(
             matches!(check(), FolderCheck::Routed { ref profile, .. } if profile.as_deref() == Some("Work")),
             "{:?}",
@@ -2039,13 +2096,99 @@ mod tests {
             let servers = |lines: &str| {
                 fs::write(&file, format!("{path}{lines}")).unwrap();
                 set_integration(shell, &home, true).unwrap();
-                match check_folder(shell, &home, &home.join("work/app"), "claude").unwrap() {
+                match check_folder(shell, &home, &home.join("work/app"), "claude", &[]).unwrap() {
                     FolderCheck::Routed { mcp, .. } => mcp,
                     other => panic!("{}: {other:?}", shell.name()),
                 }
             };
             assert_eq!(servers(set), ["docs"], "{}", shell.name());
             assert_eq!(servers(export), Vec::<String>::new(), "{}", shell.name());
+        }
+    }
+
+    /// The check names the login-override variables a new terminal exports non-empty, in the
+    /// order asked (precedence), and not one set without `export`.
+    #[test]
+    fn check_folder_names_the_login_variables_a_new_terminal_exports() {
+        for (shell, path, lines) in [
+            (
+                Shell::Zsh,
+                "export PATH=\"$HOME/bin:$PATH\"\n",
+                "export ENVROUTER_TEST_B=x\nexport ENVROUTER_TEST_A=x\nexport ENVROUTER_TEST_EMPTY=\nENVROUTER_TEST_C=x\n",
+            ),
+            (
+                Shell::Bash,
+                "export PATH=\"$HOME/bin:$PATH\"\n",
+                "export ENVROUTER_TEST_B=x\nexport ENVROUTER_TEST_A=x\nexport ENVROUTER_TEST_EMPTY=\nENVROUTER_TEST_C=x\n",
+            ),
+            (
+                Shell::Fish,
+                "set -gx PATH $HOME/bin $PATH\n",
+                "set -gx ENVROUTER_TEST_B x\nset -gx ENVROUTER_TEST_A x\nset -gx ENVROUTER_TEST_EMPTY ''\nset -g ENVROUTER_TEST_C x\n",
+            ),
+        ] {
+            if missing(shell) {
+                continue;
+            }
+            let (_root, home) = zsh_home("");
+            let file = shell.startup_files(&home).remove(0);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, format!("{path}{lines}")).unwrap();
+            set_integration(shell, &home, true).unwrap();
+            let asked: Vec<String> = [
+                "ENVROUTER_TEST_B",
+                "ENVROUTER_TEST_C",
+                "ENVROUTER_TEST_EMPTY",
+                "ENVROUTER_TEST_A",
+            ]
+            .map(String::from)
+            .into();
+            match check_folder(shell, &home, &home.join("work/app"), "claude", &asked).unwrap() {
+                FolderCheck::Routed { login_overrides, .. } => {
+                    assert_eq!(
+                        login_overrides,
+                        ["ENVROUTER_TEST_B", "ENVROUTER_TEST_A"],
+                        "{}",
+                        shell.name()
+                    );
+                }
+                other => panic!("{}: {other:?}", shell.name()),
+            }
+        }
+    }
+
+    /// The probe tests a login variable inside the shell: its value never reaches stdout, and a
+    /// startup file's `set -x` can't carry it to stderr.
+    #[test]
+    fn the_probe_never_brings_a_login_variables_value_back() {
+        for shell in [Shell::Zsh, Shell::Bash] {
+            if missing(shell) {
+                continue;
+            }
+            let (_root, home) = zsh_home("");
+            let file = shell.startup_files(&home).remove(0);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            // Tracing on in the startup file, and turned on again by a prompt hook, which runs later.
+            let hook = match shell {
+                Shell::Zsh => "precmd() { set -x }\n",
+                _ => "PROMPT_COMMAND='set -x'\n",
+            };
+            fs::write(
+                &file,
+                format!("export ENVROUTER_TEST_TOKEN=sekrit-164\nset -x\n{hook}"),
+            )
+            .unwrap();
+            let probe = shell.probe("claude", &["ENVROUTER_TEST_TOKEN".into()]);
+            let out = shell.start(&home, &home.join("work/app"), &probe).unwrap();
+            assert!(
+                out.stdout
+                    .contains("__ENVROUTER_SET__=ENVROUTER_TEST_TOKEN"),
+                "{}: {}",
+                shell.name(),
+                out.stdout
+            );
+            assert!(!out.stdout.contains("sekrit-164"), "{}", shell.name());
+            assert!(!out.stderr.contains("sekrit-164"), "{}", shell.name());
         }
     }
 
@@ -2063,7 +2206,7 @@ mod tests {
         shims::sync(&home, &config).unwrap();
         set_integration(Shell::Zsh, &home, true).unwrap();
         assert_eq!(
-            check_folder(Shell::Zsh, &home, &home.join("work/app"), tool).unwrap(),
+            check_folder(Shell::Zsh, &home, &home.join("work/app"), tool, &[]).unwrap(),
             FolderCheck::NotInstalled
         );
     }

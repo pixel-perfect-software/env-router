@@ -86,6 +86,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -99,6 +100,36 @@ describe('verdictOf', () => {
     ])
   })
 
+  it("says the account comes from a token variable when the profile sets the agent's folder", () => {
+    const base: FolderCheck = {
+      status: 'routed',
+      profile: 'Work',
+      profileId: 'p2',
+      envVar: 'COPILOT_HOME',
+      value: `${HOME}/.copilot-work`,
+      mcp: [],
+      mcpManagedBy: null,
+      mcpClashes: [],
+      loginOverrides: ['GH_TOKEN', 'GITHUB_TOKEN'],
+      viaAlias: null,
+      real: '/opt/bin/copilot',
+    }
+    const v = verdictOf(base, zsh(true), 'copilot', true, SHIMS, HOME, `${HOME}/dev/work`)
+    expect(v.tone).toBe('warn')
+    expect(v.headline).toBe('Routed to Work')
+    // `sets` keeps its `via`; the account follows them.
+    expect(v.values.map((x) => x.label)).toEqual(['sets', 'via', 'account', 'runs'])
+    expect(v.values.find((x) => x.label === 'account')?.value).toBe('GH_TOKEN')
+    // What to do comes first, so a short window's one-line note keeps it.
+    expect(v.note).toMatch(/^Unset GH_TOKEN and GITHUB_TOKEN to use the login in ~\/\.copilot-work: /)
+    expect(v.note).toContain('set GH_TOKEN, and copilot signs in with it')
+    expect(v.action).toEqual({ kind: 'recheck' })
+    expect(offersFix(v)).toBe(false)
+    const mcpOnly = verdictOf({ ...base, envVar: null, value: null, mcp: ['github'] }, zsh(true), 'copilot', true, SHIMS, HOME)
+    expect(mcpOnly.tone).toBe('ok')
+    expect(mcpOnly.values.some((x) => x.label === 'account')).toBe(false)
+  })
+
   it('counts MCP servers as routing, even when the profile leaves the config alone', () => {
     const base: FolderCheck = {
       status: 'routed',
@@ -109,6 +140,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -136,6 +168,7 @@ describe('verdictOf', () => {
         { server: 'linear', file: '/Volumes/dots/.codex/config.toml', openable: false },
         { server: 'github', file: `${HOME}/dev/work/.codex/config.toml`, openable: true },
       ],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     })
@@ -159,6 +192,7 @@ describe('verdictOf', () => {
       mcp: ['github'],
       mcpManagedBy: null,
       mcpClashes: [{ server: 'github', file: '/opt/repo/.codex/config.toml', openable: false }],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -181,6 +215,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: 'claude --model opus',
       real: '/opt/bin/claude',
     })
@@ -200,6 +235,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: managed,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -222,6 +258,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     })
@@ -240,6 +277,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -261,6 +299,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }

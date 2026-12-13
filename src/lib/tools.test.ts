@@ -22,6 +22,10 @@ describe('withAgents', () => {
     expect(ideHooks().claude).toEqual(withAgents(configWith({})).agents.claude.ide)
   })
 
+  it("leaves the registry's login overrides, the folder check's data, out of what is saved", () => {
+    expect(withAgents(configWith({})).agents.copilot).not.toHaveProperty('loginOverrides')
+  })
+
   it('writes what an agent lacks as null, so the JSON Rust reads has every field', () => {
     const { agents } = withAgents(configWith({}))
     expect(JSON.parse(JSON.stringify(agents))).toStrictEqual(agents)
