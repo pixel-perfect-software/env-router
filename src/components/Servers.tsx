@@ -7,7 +7,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 // The mark's folder handing its tracks to three servers: an empty library's hero.
 import libraryArt from '../assets/servers-library.svg'
 import { getMcpTools } from '../lib/api'
-import { duplicateDraft, type ProfileChip, profilesUsing, type ServerDraft, serverMatches, TRANSPORTS } from '../lib/mcp'
+import { duplicateDraft, isDeprecated, type ProfileChip, profilesUsing, type ServerDraft, serverMatches, transportLabel } from '../lib/mcp'
 import { isKeyboardContextMenu } from '../lib/platform'
 import { plural, queryWords } from '../lib/text'
 import type { ConfigState, McpServer, ToolInfo } from '../lib/types'
@@ -115,6 +115,16 @@ export function ServersView({
     setQuery('')
     search.current?.focus()
   }
+  // A row that takes focus once it's on screen. A save's row (renamed, or brought back by clearing the filter) appears only in the render
+  // the save leads to, which can come after the next frame, so a frame's callback could find no row and leave focus on the page.
+  const [focusWhenShown, setFocusWhenShown] = useState<string | null>(null)
+  useEffect(() => {
+    if (!focusWhenShown) return
+    const shownRow = document.querySelector<HTMLElement>(`[data-server="${CSS.escape(focusWhenShown)}"]`)
+    if (!shownRow) return
+    setFocusWhenShown(null)
+    if (document.activeElement === document.body) shownRow.focus()
+  })
 
   const duplicate = (name: string) => onGo({ kind: 'edit', name: null, template: duplicateDraft(name, config.mcpServers[name], new Set(names)) })
   // A click on a row's Check Server, until that server's editor takes it (once: a later remount mustn't check again, since a check is a click's).
@@ -287,7 +297,8 @@ export function ServersView({
                         </span>
                         <span className="flex items-center gap-1 text-caption text-ink-2">
                           <TransportIcon transport={server.transport} size={11} />
-                          {TRANSPORTS.find(([t]) => t === server.transport)?.[1]}
+                          {transportLabel(server.transport)}
+                          {isDeprecated(server.transport) && ' · Deprecated'}
                           {tools[name] && ` · ${plural(tools[name].length, 'tool', 'tools')}`}
                         </span>
                       </span>
@@ -403,9 +414,7 @@ export function ServersView({
               if (!serverMatches(name, server, words)) setQuery('')
               onDetail({ kind: 'edit', name })
               // The editor reopens from what was saved, so focus goes to the server's row rather than the page.
-              requestAnimationFrame(() => {
-                if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-server="${CSS.escape(name)}"]`)?.focus()
-              })
+              setFocusWhenShown(name)
             }}
             onDelete={selected ? () => remove(selected) : undefined}
             onDuplicate={selected && config.mcpServers[selected] ? () => duplicate(selected) : undefined}

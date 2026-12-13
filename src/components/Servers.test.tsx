@@ -26,9 +26,20 @@ describe('the server list', () => {
     ['package, which is in the arguments', '@modelcontextprotocol', ['github', 'postgres']],
   ])('filters by %s', async (_rule, query, expected) => {
     const user = await openServers()
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     await user.type(filter(), query)
     expect(listed()).toEqual(expected)
+  })
+
+  it('says in the editor that SSE is deprecated and which agent skips it, and that WebSocket reaches only Claude Code', async () => {
+    const user = await openServers()
+    await user.click(row('events'))
+    expect(screen.getByText(/Deprecated in the MCP spec; Codex CLI doesn't load it\./)).toBeTruthy()
+    expect(within(row('events')).getByText(/· Deprecated/)).toBeTruthy()
+
+    await user.click(row('live'))
+    expect(screen.getByText('Only Claude Code loads it.')).toBeTruthy()
+    expect(screen.queryByText(/Deprecated in the MCP spec/)).toBeNull()
   })
 
   it('says so when nothing matches, and Clear Filter brings every server back to the field', async () => {
@@ -38,7 +49,7 @@ describe('the server list', () => {
     expect(listed()).toEqual([])
 
     await user.click(screen.getByRole('button', { name: 'Clear Filter' }))
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     expect(document.activeElement).toBe(filter())
   })
 
@@ -46,7 +57,7 @@ describe('the server list', () => {
     const user = await openServers()
     await user.type(filter(), 'docker')
     await user.keyboard('{Escape}')
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     expect((filter() as HTMLInputElement).value).toBe('')
   })
 
@@ -107,7 +118,7 @@ describe('the server list', () => {
   it('reads the count as "of", not as a slash, to a screen reader', async () => {
     const user = await openServers()
     await user.type(filter(), 'docker')
-    expect(screen.getByText('1 of 6')).toBeTruthy()
+    expect(screen.getByText('1 of 8')).toBeTruthy()
   })
 
   it('duplicates the server it was opened on into a new one', async () => {
@@ -218,9 +229,14 @@ describe('the server list', () => {
     const name = within(screen.getByRole('form', { name: 'Edit slow' })).getByLabelText('Name')
     await user.clear(name)
     await user.type(name, 'fast')
+    // The next frame comes before React's render, as it did on a busy CI runner: the row the save leads to isn't there yet.
+    stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(performance.now())
+      return 0
+    })
     await user.click(within(screen.getByRole('form', { name: 'Edit slow' })).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect((filter() as HTMLInputElement).value).toBe(''))
-    expect(listed()).toHaveLength(6)
+    expect(listed()).toHaveLength(8)
     await waitFor(() => expect(document.activeElement).toBe(row('fast')))
   })
 

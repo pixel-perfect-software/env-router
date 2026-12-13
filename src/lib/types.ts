@@ -35,7 +35,10 @@ export type McpServer =
   | { transport: 'stdio'; command: string; args: McpValue[]; env: Record<string, McpValue> }
   /** Streamable HTTP. */
   | { transport: 'http'; url: string; headers: Record<string, McpValue> }
+  /** Deprecated in the MCP spec; Codex CLI has no SSE. */
   | { transport: 'sse'; url: string; headers: Record<string, McpValue> }
+  /** WebSocket: Claude Code only, outside the MCP spec. Added in config version 8. */
+  | { transport: 'ws'; url: string; headers: Record<string, McpValue> }
 
 /** `envrouter_core::config::McpDialect`: how an agent is handed MCP servers, named after the agent that defined it. */
 export type McpDialect = 'claude' | 'copilot' | 'codex'
@@ -317,7 +320,7 @@ export type MenuRequest = { kind: 'checkFolder' } | { kind: 'checkLastFolder'; f
 
 /** `mcp_probe::ServerCheck`: what starting a server and asking for its tools found. */
 export interface ServerCheck {
-  /** needsLogin: the server answered 401, so the agent has to sign in with /mcp. unsupported: an SSE server, which can't be checked here. */
+  /** needsLogin: the server answered 401, so the agent has to sign in with /mcp. unsupported: an SSE or WebSocket server, which can't be checked here. */
   status: 'ok' | 'needsLogin' | 'failed' | 'timedOut' | 'unsupported'
   tools: ToolInfo[]
   message: string | null

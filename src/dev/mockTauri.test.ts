@@ -139,7 +139,7 @@ describe('saving', () => {
     await call('save_config', { payload, secrets: {} })
     payload.profiles.pop()
     const saved = await call<ConfigState>('get_config')
-    expect(saved.version).toBe(7)
+    expect(saved.version).toBe(8)
     expect(saved.profiles).toHaveLength(count)
   })
 
@@ -182,6 +182,15 @@ describe('saving', () => {
     await expect(call('save_config', { payload: reserved, secrets: {} })).rejects.toBe(
       'MCP server "codex_apps" has a name codex keeps for its own servers. Rename it.',
     )
+    const live: McpServer = { transport: 'ws', url: 'https://mcp.example.com/socket', headers: {} }
+    const unused = config.profiles.map((p) => ({ ...p, mcpServers: {} }))
+    await expect(call('save_config', { payload: { ...config, profiles: unused, mcpServers: { live } }, secrets: {} })).rejects.toBe(
+      'MCP server "live" has the URL "https://mcp.example.com/socket". It must start with wss:// or ws://.',
+    )
+    await expect(call('check_mcp_server', { name: 'live', server: live, secrets: {} })).resolves.toMatchObject({
+      status: 'unsupported',
+      message: "WebSocket servers can't be checked here. Claude Code connects to them as usual.",
+    })
     await expect(call('save_config', { payload: config, secrets: { ABCD: 'x' } })).rejects.toBe(
       "A new secret isn't used by any server. Save the server again.",
     )

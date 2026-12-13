@@ -5,6 +5,7 @@
 import {
   Activity,
   Bot,
+  Cable,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -71,9 +72,9 @@ export const SignInIcon = sized(LogIn, 11)
 export const OpenIcon = sized(LockOpen, 11)
 export const CheckIcon = sized(Activity, 16)
 
-const TRANSPORT: Record<McpServer['transport'], LucideIcon> = { stdio: SquareTerminal, http: Globe, sse: RadioTower }
+const TRANSPORT: Record<McpServer['transport'], LucideIcon> = { stdio: SquareTerminal, http: Globe, sse: RadioTower, ws: Cable }
 
-/** How a server is reached: a terminal for a command, a globe for HTTP, a tower for SSE. */
+/** How a server is reached: a terminal for a command, a globe for HTTP, a tower for SSE, a cable for WebSocket. */
 export function TransportIcon({ transport, size = 14 }: { transport: McpServer['transport']; size?: number }) {
   const Glyph = TRANSPORT[transport]
   return <Glyph size={size} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />

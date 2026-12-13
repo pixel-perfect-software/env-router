@@ -335,6 +335,7 @@ fn parse_entry(entry: &Value) -> Option<McpServer> {
     match kind {
         Some("http" | "streamable-http") | None => Some(McpServer::Http { url, headers }),
         Some("sse") => Some(McpServer::Sse { url, headers }),
+        Some("ws") => Some(McpServer::Ws { url, headers }),
         _ => None,
     }
 }
@@ -493,6 +494,12 @@ mod tests {
             let pasted = parse_pasted(text).unwrap_or_else(|err| panic!("{text}: {err}"));
             assert_eq!(named(&pasted), [Some("gh")], "{text}");
         }
+        // Claude's docs example for a WebSocket server.
+        let ws = parse_pasted(
+            r#"{"live":{"type":"ws","url":"wss://mcp.example.com/socket","headers":{"Authorization":"Bearer T"}}}"#,
+        )
+        .unwrap();
+        assert!(matches!(ws.servers[0].server, McpServer::Ws { .. }));
     }
 
     #[test]
@@ -502,7 +509,7 @@ mod tests {
         assert_eq!(named(&lone), [None]);
         assert_eq!(named(&parse_pasted("command = \"npx\"").unwrap()), [None]);
         let mixed = parse_pasted(
-            r#"{ "mcpServers": { "lin": { "url": "https://l/mcp" }, "odd": { "type": "ws", "url": "ws://x" } } }"#,
+            r#"{ "mcpServers": { "lin": { "url": "https://l/mcp" }, "odd": { "type": "grpc", "url": "https://x" } } }"#,
         )
         .unwrap();
         assert_eq!(named(&mixed), [Some("lin")]);
@@ -554,7 +561,7 @@ mod tests {
             ("model = \"gpt-5\"", "no MCP servers"),
             (r#"{ "mcpServers": {} }"#, "no MCP servers"),
             (
-                r#"{ "mcpServers": { "odd": { "type": "ws", "url": "ws://x" } } }"#,
+                r#"{ "mcpServers": { "odd": { "type": "grpc", "url": "https://x" } } }"#,
                 "can't use odd",
             ),
         ] {
@@ -594,7 +601,7 @@ mod tests {
         fs::write(
             home.join(".claude.json"),
             format!(
-                r#"{{ "mcpServers": {{ "gh": {gh}, "odd": {{ "type": "ws", "url": "ws://x" }} }},
+                r#"{{ "mcpServers": {{ "gh": {gh}, "odd": {{ "type": "grpc", "url": "https://x" }} }},
                      "projects": {{ "/p": {{ "mcpServers": {{ "lin": {{ "type": "http", "url": "https://l/mcp" }} }} }} }} }}"#
             ),
         )
@@ -634,7 +641,7 @@ mod tests {
             .iter()
             .map(|c| (c.name.as_str(), c.sources.len()))
             .collect();
-        // Two different `gh`s; the same one in two files is one candidate. `odd` is a ws server.
+        // Two different `gh`s; the same one in two files is one candidate. `odd` is a transport nobody takes.
         assert_eq!(summary, [("gh", 2), ("gh", 1), ("lin", 1), ("s", 1)]);
         assert_eq!(
             found[0].server,

@@ -14,6 +14,7 @@ import {
   serverOf,
   serverWithInit,
   suggestName,
+  transportCaveat,
   withInit,
   withoutServer,
   withSecretsLocked,
@@ -76,6 +77,11 @@ describe('serverOf', () => {
       error: 'Enter a URL starting with https:// or http://.',
       field: 'url',
     })
+    // The scheme follows the transport.
+    const remote = (transport: 'http' | 'ws', url: string) => serverOf({ ...draftOf('x', undefined), transport, url }, true)
+    expect(remote('ws', 'wss://mcp.example.com/socket')).toMatchObject({ server: { transport: 'ws' } })
+    expect(remote('ws', 'https://mcp.example.com/socket')).toEqual({ error: 'Enter a URL starting with wss:// or ws://.', field: 'url' })
+    expect(remote('http', 'wss://mcp.example.com/socket')).toMatchObject({ field: 'url' })
     const twice = {
       ...draftOf('x', undefined),
       command: 'npx',
@@ -89,6 +95,14 @@ describe('serverOf', () => {
     // An empty typed secret is the value input of its own row, an argument's included.
     const argument = { ...draftOf('x', undefined), command: 'npx', args: ['-y', { secret: 'BB22', value: '' }] }
     expect(serverOf(argument, true)).toEqual({ error: 'Enter a value for argument 2, or remove it.', field: { list: 'args', row: 1, part: 'value' } })
+  })
+})
+
+describe('transportCaveat', () => {
+  it('says SSE is deprecated and skipped by Codex CLI, and that only Claude Code loads WebSocket', () => {
+    expect(transportCaveat('sse')).toMatch(/Deprecated.*Codex CLI/)
+    expect(transportCaveat('ws')).toBe('Only Claude Code loads it.')
+    expect(transportCaveat('http')).toBeNull()
   })
 })
 

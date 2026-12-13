@@ -55,7 +55,7 @@
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import helpLinks from '../lib/helpLinks.json'
-import { isSecret } from '../lib/mcp'
+import { dialectTakes, isSecret } from '../lib/mcp'
 import platformWords from '../lib/platformWords.json'
 import { ideHooks, KNOWN_TOOLS, withAgents } from '../lib/tools'
 import type {
@@ -103,7 +103,7 @@ let failing: string | null = ['home', 'status', 'shell', 'editor', 'reveal', 'un
   : null
 
 /** `config::CONFIG_VERSION`: every save writes it. */
-const CONFIG_VERSION = 7
+const CONFIG_VERSION = 8
 
 /** What each platform's store says when it can't be used (`crates/keychain/src/store/`). */
 const storeError = {
@@ -224,6 +224,10 @@ const library: Record<string, McpServer> = withLibrary
         args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/acme_dev'],
         env: {},
       },
+      // Deprecated transport, which Codex CLI doesn't load.
+      events: { transport: 'sse', url: 'https://mcp.example.com/sse', headers: {} },
+      // Claude Code's alone.
+      live: { transport: 'ws', url: 'wss://mcp.example.com/socket', headers: {} },
       // Its check times out: Docker is still pulling the image.
       slow: { transport: 'stdio', command: 'docker', args: ['run', '-i', '--rm', 'mcp/fetch'], env: {} },
     }
@@ -270,7 +274,7 @@ let config: ConfigState = withAgents({
             ...(unrouted ? {} : { copilot: { envVar: 'COPILOT_HOME', path: '~/.copilot-work' } }),
           }),
           mcpServers: withLibrary
-            ? { ...using('linear', 'sentry', 'postgres'), github: { disabledTools: ['delete_repository', 'fork_repository'] } }
+            ? { ...using('linear', 'sentry', 'postgres', 'events'), github: { disabledTools: ['delete_repository', 'fork_repository'] } }
             : {},
         },
         profile('p3', 'Northwind', ['~/clients/northwind'], unrouted ? undefined : '~/.claude-northwind', {
@@ -462,16 +466,15 @@ const setTool = (p: Profile | null, tool: string) => {
   return settings?.path.trim() ? settings : undefined
 }
 
-/** `McpDialect::takes`: Codex has no SSE transport. */
-const dialectTakes = (dialect: McpDialect, server: McpServer) => !(dialect === 'codex' && server.transport === 'sse')
-
 /** `McpDialect::reserved_names`: the server names an agent keeps for its own servers. */
 const reservedNames = (dialect: McpDialect): string[] => (dialect === 'codex' ? ['codex_apps', 'codex_tui'] : [])
 
 /** `mcp::servers_for`: the library servers a profile hands a tool that takes them. */
 const mcpFor = (cfg: ConfigState, p: Profile | null, tool: string) => {
   const mcp = cfg.agents[tool]?.mcp
-  return p && mcp ? sortedKeys(p.mcpServers).filter((name) => has(cfg.mcpServers, name) && dialectTakes(mcp.dialect, cfg.mcpServers[name])) : []
+  return p && mcp
+    ? sortedKeys(p.mcpServers).filter((name) => has(cfg.mcpServers, name) && dialectTakes(mcp.dialect, cfg.mcpServers[name].transport))
+    : []
 }
 
 /** The backend's pace, for the browser review. A test run (`MODE` is 'test' there, 'development' under Vite's dev server) keeps the order of the waits at 1/100 of their length, unless `&pace=real` asks for them whole. */
@@ -496,8 +499,11 @@ const validateServer = (name: string, server: McpServer) => {
     if (key !== undefined) throw invalid(`sets "${key}", which isn't a valid environment variable name.`)
   } else {
     const { url } = server
-    const rest = url.startsWith('https://') ? url.slice(8) : url.startsWith('http://') ? url.slice(7) : null
-    if (rest === null || !rest.trim()) throw invalid(`has the URL "${url}". It must start with https:// or http://.`)
+    const schemes = server.transport === 'ws' ? ['wss://', 'ws://'] : ['https://', 'http://']
+    const scheme = schemes.find((s) => url.startsWith(s))
+    if (scheme === undefined || !url.slice(scheme.length).trim()) {
+      throw invalid(`has the URL "${url}". It must start with ${server.transport === 'ws' ? 'wss:// or ws://' : 'https:// or http://'}.`)
+    }
     const key = sortedKeys(server.headers).find((k) => !isHeaderName(k))
     if (key !== undefined) throw invalid(`has a header named "${key}", which isn't valid.`)
   }
@@ -605,7 +611,8 @@ const parseEntry = (value: unknown): McpServer | null => {
   const headers = strings(entry.headers)
   if (!headers) return null
   if (kind === null || kind === 'http' || kind === 'streamable-http') return { transport: 'http', url: entry.url, headers }
-  return kind === 'sse' ? { transport: 'sse', url: entry.url, headers } : null
+  if (kind === 'sse') return { transport: 'sse', url: entry.url, headers }
+  return kind === 'ws' ? { transport: 'ws', url: entry.url, headers } : null
 }
 
 const isTomlEntry = (v: unknown) => {
@@ -1206,6 +1213,7 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
           return failed('failed', `A secret this server needs isn't in the ${storeName}. Enter it again.`)
       }
       if (server.transport === 'sse') return failed('unsupported', "SSE servers can't be checked here. The agent connects to them as usual.")
+      if (server.transport === 'ws') return failed('unsupported', "WebSocket servers can't be checked here. Claude Code connects to them as usual.")
       if (name === 'slow') {
         await delay(3000)
         const what = server.transport === 'stdio' ? server.command : server.url

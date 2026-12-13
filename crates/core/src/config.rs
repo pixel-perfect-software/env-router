@@ -43,7 +43,14 @@ pub const CONFIG_FILE: &str = "config.json";
 /// writes it on every save, and the CLI adds the registry's (`agents::with_agents`). The bump keeps
 /// an older CLI, which would drop the key it doesn't know, from saving the file without it; a CLI
 /// save installs a shim that reads 7 (`commands::cli_installs`).
-pub const CONFIG_VERSION: u32 = 7;
+///
+/// 8 added the `ws` transport (`mcpServers.*.transport: "ws"`), Claude Code's WebSocket servers,
+/// which only the Claude dialect takes (`McpDialect::takes`). Nothing else changed, so a version 7
+/// file reads as is. The bump is for older readers. Their `McpServer` can't parse `ws` and fails
+/// the whole file before checking the version (a 0.11 shim warns and runs every agent unrouted), so
+/// a CLI save installs a shim that reads 8 (`commands::cli_installs`). From this version on,
+/// `parse` reports a newer file it can't parse as newer, not as malformed.
+pub const CONFIG_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -96,8 +103,17 @@ pub enum McpServer {
         #[serde(default)]
         headers: BTreeMap<String, McpValue>,
     },
+    /// Deprecated in the MCP spec (SEP-2596); kept while agents still take it.
     #[serde(rename_all = "camelCase")]
     Sse {
+        url: String,
+        #[serde(default)]
+        headers: BTreeMap<String, McpValue>,
+    },
+    /// WebSocket, Claude Code's alone and outside the MCP spec: header-only sign-in, no OAuth.
+    /// Only dialects whose `takes` says so get it. Added in version 8.
+    #[serde(rename_all = "camelCase")]
+    Ws {
         url: String,
         #[serde(default)]
         headers: BTreeMap<String, McpValue>,
@@ -109,9 +125,9 @@ impl McpServer {
     pub fn values(&self) -> Box<dyn Iterator<Item = &McpValue> + '_> {
         match self {
             McpServer::Stdio { args, env, .. } => Box::new(args.iter().chain(env.values())),
-            McpServer::Http { headers, .. } | McpServer::Sse { headers, .. } => {
-                Box::new(headers.values())
-            }
+            McpServer::Http { headers, .. }
+            | McpServer::Sse { headers, .. }
+            | McpServer::Ws { headers, .. } => Box::new(headers.values()),
         }
     }
 
@@ -278,9 +294,14 @@ pub enum McpDialect {
 }
 
 impl McpDialect {
-    /// Whether this dialect can hand `server` to its agent: Codex has no SSE transport.
+    /// Whether this dialect can hand `server` to its agent: Codex has no SSE transport; only
+    /// Claude Code takes WebSocket. The window's copy of this table is `src/lib/transports.json`.
     pub fn takes(self, server: &McpServer) -> bool {
-        !(self == McpDialect::Codex && matches!(server, McpServer::Sse { .. }))
+        match server {
+            McpServer::Stdio { .. } | McpServer::Http { .. } => true,
+            McpServer::Sse { .. } => self != McpDialect::Codex,
+            McpServer::Ws { .. } => self == McpDialect::Claude,
+        }
     }
 
     /// Whether the agent merges a server it is handed with a same-name one from its own files,
@@ -357,17 +378,37 @@ pub fn parse(path: &Path, bytes: &[u8]) -> Result<ConfigState> {
         path: path.to_path_buf(),
         source: std::io::Error::new(ErrorKind::InvalidData, "stream did not contain valid UTF-8"),
     })?;
-    let config: ConfigState = serde_json::from_str(text).map_err(|source| Error::Json {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let config: ConfigState = match serde_json::from_str(text) {
+        Ok(config) => config,
+        Err(source) => {
+            // A file from a newer release may hold what this one can't parse (a new transport or
+            // dialect): say it is newer, not malformed, so the window doesn't offer Start Over.
+            #[derive(Deserialize)]
+            struct Stamp {
+                #[serde(default = "first_version")]
+                version: u32,
+            }
+            if serde_json::from_str::<Stamp>(text).is_ok_and(|stamp| stamp.version > CONFIG_VERSION)
+            {
+                return Err(newer(path));
+            }
+            return Err(Error::Json {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
     if config.version > CONFIG_VERSION {
-        return Err(Error::Invalid(format!(
-            "{} is from a newer version of EnvRouter. Update EnvRouter to use it.",
-            path.display()
-        )));
+        return Err(newer(path));
     }
     Ok(config)
+}
+
+fn newer(path: &Path) -> Error {
+    Error::Invalid(format!(
+        "{} is from a newer version of EnvRouter. Update EnvRouter to use it.",
+        path.display()
+    ))
 }
 
 /// The name of Start Over's `n`th backup of config.json: `config.json.bak`, then
@@ -826,13 +867,18 @@ fn validate_server(name: &str, server: &McpServer) -> Result<()> {
                 ));
             }
         }
-        McpServer::Http { url, headers } | McpServer::Sse { url, headers } => {
-            let rest = url
-                .strip_prefix("https://")
-                .or_else(|| url.strip_prefix("http://"));
+        McpServer::Http { url, headers }
+        | McpServer::Sse { url, headers }
+        | McpServer::Ws { url, headers } => {
+            let (schemes, wording) = if matches!(server, McpServer::Ws { .. }) {
+                (["wss://", "ws://"], "wss:// or ws://")
+            } else {
+                (["https://", "http://"], "https:// or http://")
+            };
+            let rest = schemes.iter().find_map(|scheme| url.strip_prefix(scheme));
             if rest.is_none_or(|rest| rest.trim().is_empty()) {
                 return invalid(format!(
-                    "has the URL \"{url}\". It must start with https:// or http://."
+                    "has the URL \"{url}\". It must start with {wording}."
                 ));
             }
             if let Some(key) = headers.keys().find(|key| !is_header_name(key)) {
@@ -1054,6 +1100,15 @@ mod tests {
             })
         );
         assert_eq!(json["mcpServers"]["linear"]["transport"], "http");
+        config.mcp_servers.insert(
+            "live".into(),
+            McpServer::Ws {
+                url: "wss://example.com/socket".into(),
+                headers: BTreeMap::new(),
+            },
+        );
+        let json = serde_json::to_value(&config).unwrap();
+        assert_eq!(json["mcpServers"]["live"]["transport"], "ws");
         assert_eq!(
             json["profiles"][0]["mcpServers"]["github"],
             serde_json::json!({ "disabledTools": ["delete_repo"] })
@@ -1279,6 +1334,16 @@ mod tests {
             )]),
         };
         validate(&with_server(sse, &[]), &home()).unwrap();
+        let ws = McpServer::Ws {
+            url: "wss://example.com/socket".into(),
+            headers: BTreeMap::from([(
+                "Authorization".into(),
+                McpValue::Secret {
+                    secret: "00FF".into(),
+                },
+            )]),
+        };
+        validate(&with_server(ws, &[]), &home()).unwrap();
     }
 
     #[test]
@@ -1304,6 +1369,11 @@ mod tests {
             remote("ftp://example.com", "X-Ok"),
             remote("https://", "X-Ok"),
             remote("https://example.com", "Bad Header"),
+            remote("wss://example.com", "X-Ok"),
+            McpServer::Ws {
+                url: "https://example.com".into(),
+                headers: BTreeMap::new(),
+            },
         ];
         for server in bad {
             assert!(
@@ -1585,6 +1655,59 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(load(dir.path()), Err(Error::Invalid(_))));
+        // A newer file this release can't parse reads as newer, not as malformed.
+        fs::write(
+            dir.path().join(CONFIG_FILE),
+            r#"{ "version": 99, "mcpServers": { "x": { "transport": "carrier-pigeon", "url": "https://x" } } }"#,
+        )
+        .unwrap();
+        assert!(matches!(load(dir.path()), Err(Error::Invalid(_))));
+    }
+
+    /// The window's `transports.json` is its copy of `McpDialect::takes`; the two can't drift.
+    #[test]
+    fn the_windows_transport_table_matches_what_each_dialect_takes() {
+        let table: BTreeMap<String, Vec<String>> =
+            serde_json::from_str(include_str!("../../../src/lib/transports.json")).unwrap();
+        let url = || ("https://x".to_string(), BTreeMap::new());
+        let servers = [
+            McpServer::Stdio {
+                command: "x".into(),
+                args: Vec::new(),
+                env: BTreeMap::new(),
+            },
+            McpServer::Http {
+                url: url().0,
+                headers: url().1,
+            },
+            McpServer::Sse {
+                url: url().0,
+                headers: url().1,
+            },
+            McpServer::Ws {
+                url: url().0,
+                headers: url().1,
+            },
+        ];
+        let dialects = [
+            ("claude", McpDialect::Claude),
+            ("copilot", McpDialect::Copilot),
+            ("codex", McpDialect::Codex),
+        ];
+        assert_eq!(table.len(), dialects.len());
+        for (key, dialect) in dialects {
+            for server in &servers {
+                let tag = serde_json::to_value(server).unwrap()["transport"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                assert_eq!(
+                    dialect.takes(server),
+                    table[key].contains(&tag),
+                    "{key} and {tag}"
+                );
+            }
+        }
     }
 
     #[test]

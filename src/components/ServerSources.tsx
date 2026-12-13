@@ -9,6 +9,7 @@ import {
   draftFromCatalog,
   draftOf,
   freeName,
+  isDeprecated,
   isPending,
   plainCredentials,
   plainNote,
@@ -20,6 +21,8 @@ import {
   serverSummary,
   serverWithInit,
   suggestName,
+  type Transport,
+  transportCaveat,
   withSecretsLocked,
 } from '../lib/mcp'
 import { type Access, accessOf, type CatalogFilter, catalog, filterCatalog, isLocal } from '../lib/mcpCatalog'
@@ -67,6 +70,18 @@ function Header({
         <CloseIcon />
       </IconButton>
     </header>
+  )
+}
+
+/** What a transport needs said before it's imported or picked: SSE is deprecated (a warn tile, since text alone is easy to skim), WebSocket reaches one agent. */
+function TransportNote({ transport }: { transport: Transport }) {
+  const note = transportCaveat(transport)
+  if (!note) return null
+  return (
+    <span className="mt-0.5 flex items-center gap-1.5 text-caption text-ink-2">
+      {isDeprecated(transport) && <StatusTile tone="warn" size={14} />}
+      {note}
+    </span>
   )
 }
 
@@ -191,6 +206,7 @@ export function CatalogView({
                         {added && <span className="ml-auto text-caption text-ink-2">In the library</span>}
                       </span>
                       <span className="block text-small text-ink-2">{entry.description}</span>
+                      <TransportNote transport={entry.server.transport} />
                     </span>
                     <span className="mt-[3px] text-ink-2 opacity-60 group-hover/row:opacity-100">
                       <ChevronIcon />
@@ -417,6 +433,7 @@ export function ImportView({
                           {plainNote(plain, platform)}
                         </span>
                       )}
+                      {!row.present && <TransportNote transport={row.candidate.server.transport} />}
                       {row.init && !row.present && (
                         <span className="mt-0.5 block text-caption text-ink-2">
                           Adds <span className="font-mono">--init</span>, so the container stops when the agent does

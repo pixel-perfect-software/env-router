@@ -6,7 +6,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../lib/api'
 import { confirmDelete, confirmDiscard } from '../lib/confirm'
-import { hasMcpFiles, mcpAgentLabels, serverSummary } from '../lib/mcp'
+import { hasMcpFiles, mcpAgentLabels, serverSummary, skippedBy } from '../lib/mcp'
 import { splitLeaf, tildify } from '../lib/paths'
 import { usePlatform } from '../lib/platform'
 import { listOf, plural } from '../lib/text'
@@ -109,6 +109,8 @@ export function ProfileInspector({
   const asking = useRef(false)
   const libraryNames = Object.keys(library).sort((a, b) => a.localeCompare(b))
   const mcpAgents = mcpAgentLabels()
+  // Whether a server this profile hands out is one some agent skips: the line under the list then says it doesn't hold for every row.
+  const someSkipped = [...servers].some((name) => library[name] && skippedBy(library[name].transport).length > 0)
   const { revealLabelOf } = usePlatform()
 
   useEffect(() => {
@@ -404,6 +406,7 @@ export function ProfileInspector({
                             type="checkbox"
                             className="sr-only"
                             checked={on}
+                            aria-describedby={on && skippedBy(library[server].transport).length > 0 ? `not-loaded-${server}` : undefined}
                             onChange={() =>
                               setServers((current) => {
                                 const next = new Set(current)
@@ -422,6 +425,11 @@ export function ProfileInspector({
                             {serverSummary(library[server])}
                           </span>
                         </label>
+                        {on && skippedBy(library[server].transport).length > 0 && (
+                          <p id={`not-loaded-${server}`} className={`${UNDER_ROW} pb-1.5 text-caption text-ink-2`}>
+                            Not loaded by {listOf(skippedBy(library[server].transport))}.
+                          </p>
+                        )}
                         {on && (
                           <ToolFilter
                             server={server}
@@ -438,7 +446,7 @@ export function ProfileInspector({
             </div>
             {libraryNames.length > 0 && mcpAgents.length > 0 && (
               <p className="mt-2 text-caption text-ink-2">
-                {listOf(mcpAgents)} {mcpAgents.length > 1 ? 'load' : 'loads'} these in this profile's folders.
+                {listOf(mcpAgents)} {mcpAgents.length > 1 ? 'load' : 'loads'} these in this profile's folders{someSkipped && ', except where marked'}.
               </p>
             )}
             {/* What the saved profile hands out, so it follows the saved servers, not the checkboxes above. */}
@@ -518,6 +526,9 @@ function wrapTab(e: KeyboardEvent<HTMLElement>) {
 
 const sameTools = (a: string[], b: string[]) => a.length === b.length && a.every((tool) => b.includes(tool))
 
+/** A line under a server's row in the MCP checklist, aligned with the server's mark, past the checkbox. */
+const UNDER_ROW = 'pl-[36px] pr-3'
+
 /**
  * Under a server that's on: which of its tools the agent may use. A deny list, so a tool the
  * server adds later is on. Without a checked tool list, it says how many are off, if any.
@@ -534,12 +545,10 @@ function ToolFilter({
   onChange: (off: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  // Aligned with the server's mark, past the checkbox.
-  const indent = 'pl-[36px] pr-3'
   if (!tools) {
     return (
       <p
-        className={`${indent} pb-1.5 text-caption text-ink-2 ${off.length ? '' : 'italic'}`}
+        className={`${UNDER_ROW} pb-1.5 text-caption text-ink-2 ${off.length ? '' : 'italic'}`}
         title="Check the server in MCP Servers to choose its tools."
       >
         {off.length ? `${plural(off.length, 'tool', 'tools')} off` : 'All tools'}
@@ -550,7 +559,7 @@ function ToolFilter({
   const summary = offHere === 0 ? `All ${tools.length} tools` : `${tools.length - offHere} of ${tools.length} tools on`
   const id = `tools-${server}`
   return (
-    <div className={`${indent} pb-1`}>
+    <div className={`${UNDER_ROW} pb-1`}>
       <div className="flex items-center gap-1">
         <button
           type="button"

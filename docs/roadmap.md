@@ -536,7 +536,13 @@ Parked.
    worktree trusted only through its main repository.
 8. **#163: SSE marked deprecated, and Claude's `ws` servers.** SSE has been eligible for removal
    since about 2026-09-03 (three months after SEP-2596 went Final, not a 12-month window); `ws`
-   is Claude's alone and outside the spec.
+   is Claude's alone and outside the spec. Built in #213 (`CONFIG_VERSION` 8): the editor, the
+   server list, the import review and the catalog row say SSE is deprecated in text, a `ws`
+   transport is rendered for Claude only (`McpDialect::takes`, mirrored for the window in
+   `src/lib/transports.json`), and the profile inspector no longer names an agent as loading a
+   server it skips. Not verified: that Claude expands `${VAR}` in a `ws` server's headers from
+   `--mcp-config`, that it accepts `http(s)://` for `ws`, that Copilot 1.0.103 lacks `ws` (from
+   the issue), WSL and a Linux desktop.
 9. **#164: a folder check reports `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`,** each of
    which replaces the routed Copilot login without a word.
 10. **#165: the docs say what each home leaves shared** (Copilot's Keychain items, Codex's MCP

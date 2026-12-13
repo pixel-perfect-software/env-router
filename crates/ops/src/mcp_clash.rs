@@ -46,7 +46,8 @@ impl Transport {
     fn of(server: &McpServer) -> Self {
         match server {
             McpServer::Stdio { .. } => Self::Command,
-            McpServer::Http { .. } | McpServer::Sse { .. } => Self::Url,
+            // Codex, the only dialect that merges, is never handed SSE or WebSocket servers.
+            McpServer::Http { .. } | McpServer::Sse { .. } | McpServer::Ws { .. } => Self::Url,
         }
     }
 

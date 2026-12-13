@@ -59,7 +59,7 @@ pub enum CheckStatus {
     NeedsLogin,
     Failed,
     TimedOut,
-    /// Legacy SSE servers can't be checked from here.
+    /// SSE and WebSocket servers can't be checked from here (rmcp has no client for either).
     Unsupported,
 }
 
@@ -111,6 +111,11 @@ pub async fn check(
         McpServer::Sse { .. } => ServerCheck::failed(
             CheckStatus::Unsupported,
             "SSE servers can't be checked here. The agent connects to them as usual.",
+            None,
+        ),
+        McpServer::Ws { .. } => ServerCheck::failed(
+            CheckStatus::Unsupported,
+            "WebSocket servers can't be checked here. Claude Code connects to them as usual.",
             None,
         ),
     }
@@ -713,6 +718,17 @@ done
         let typed = HashMap::from([("AB".to_string(), "s3cret".to_string())]);
         let check = check(&def, &typed, dir.path(), "/usr/bin:/bin").await;
         assert_eq!(check.status, CheckStatus::Ok, "{check:?}");
+    }
+
+    #[tokio::test]
+    async fn a_websocket_server_is_not_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = McpServer::Ws {
+            url: "wss://example.com/socket".into(),
+            headers: BTreeMap::new(),
+        };
+        let check = check(&server, &HashMap::new(), dir.path(), "/usr/bin:/bin").await;
+        assert_eq!(check.status, CheckStatus::Unsupported);
     }
 
     #[tokio::test]

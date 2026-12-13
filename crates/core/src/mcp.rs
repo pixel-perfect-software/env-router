@@ -646,7 +646,7 @@ fn text_map(values: &BTreeMap<String, McpValue>) -> Map<String, Value> {
 fn agent_secret_ids(server: &McpServer) -> Vec<String> {
     match server {
         McpServer::Stdio { .. } => Vec::new(),
-        McpServer::Http { .. } | McpServer::Sse { .. } => {
+        McpServer::Http { .. } | McpServer::Sse { .. } | McpServer::Ws { .. } => {
             server.secret_ids().into_iter().map(str::to_owned).collect()
         }
     }
@@ -732,6 +732,7 @@ fn server_file(
         }
         McpServer::Http { url, headers } => (remote_entry("http", url, headers), None),
         McpServer::Sse { url, headers } => (remote_entry("sse", url, headers), None),
+        McpServer::Ws { url, headers } => (remote_entry("ws", url, headers), None),
     };
     if dialect == McpDialect::Copilot {
         // Required. Tools are turned off by flag (`deny_args`), so the list stays open.
@@ -810,7 +811,10 @@ fn codex_table(
                 ));
             }
         }
-        McpServer::Http { url, headers } | McpServer::Sse { url, headers } => {
+        // `McpDialect::takes` keeps SSE and WebSocket from Codex, so the arm is never asked for them.
+        McpServer::Http { url, headers }
+        | McpServer::Sse { url, headers }
+        | McpServer::Ws { url, headers } => {
             fields.push(("url", toml_str(url)));
             let mut plain = Vec::new();
             let mut named = Vec::new();
@@ -1432,9 +1436,10 @@ mod tests {
     }
 
     #[test]
-    fn codex_leaves_out_sse_servers() {
+    fn each_agent_gets_only_the_transports_its_dialect_takes() {
         let mut config = config();
         config.agents.insert("codex".into(), codex());
+        config.agents.insert("copilot".into(), copilot());
         config.mcp_servers.insert(
             "events".into(),
             McpServer::Sse {
@@ -1442,21 +1447,60 @@ mod tests {
                 headers: BTreeMap::new(),
             },
         );
-        config.profiles[0]
-            .mcp_servers
-            .insert("events".into(), McpUse::default());
+        config.mcp_servers.insert(
+            "live".into(),
+            McpServer::Ws {
+                url: "wss://example.com/socket".into(),
+                headers: BTreeMap::new(),
+            },
+        );
+        for name in ["events", "live"] {
+            config.profiles[0]
+                .mcp_servers
+                .insert(name.into(), McpUse::default());
+        }
         let files = rendered(&config);
         let names = |agent: &str| -> Vec<String> {
             let launch: Launch =
                 serde_json::from_str(&files[&format!("work/{agent}/launch.json")]).unwrap();
             launch.servers.into_iter().map(|s| s.name).collect()
         };
-        assert_eq!(names("claude"), ["events", "github", "linear"]);
+        assert_eq!(names("claude"), ["events", "github", "linear", "live"]);
+        assert_eq!(names("copilot"), ["events", "github", "linear"]);
         assert_eq!(names("codex"), ["github", "linear"]);
         // What the preview and explain mode list agrees with what is rendered.
         let work = &config.profiles[0];
         assert_eq!(servers_for(&config, work, "claude"), names("claude"));
+        assert_eq!(servers_for(&config, work, "copilot"), names("copilot"));
         assert_eq!(servers_for(&config, work, "codex"), names("codex"));
+    }
+
+    #[test]
+    fn claude_gets_a_websocket_server_as_its_own_type() {
+        let mut config = config();
+        config.mcp_servers.insert(
+            "live".into(),
+            McpServer::Ws {
+                url: "wss://example.com/socket".into(),
+                headers: BTreeMap::from([("Authorization".into(), secret("5E1F"))]),
+            },
+        );
+        config.profiles[0]
+            .mcp_servers
+            .insert("live".into(), McpUse::default());
+        let files = rendered(&config);
+        let entry: serde_json::Value =
+            serde_json::from_str(&files["work/claude/servers/live.json"]).unwrap();
+        assert_eq!(
+            entry,
+            json!({ "mcpServers": { "live": {
+                "type": "ws",
+                "url": "wss://example.com/socket",
+                "headers": { "Authorization": "${ENVROUTER_SECRET_5E1F}" },
+            } } })
+        );
+        let launch: Launch = serde_json::from_str(&files["work/claude/launch.json"]).unwrap();
+        assert!(launch.secret_ids().contains("5E1F"));
     }
 
     #[test]
