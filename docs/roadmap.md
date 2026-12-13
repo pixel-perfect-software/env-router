@@ -544,9 +544,10 @@ Parked.
    `--mcp-config`, that it accepts `http(s)://` for `ws`, that Copilot 1.0.103 lacks `ws` (from
    the issue), WSL and a Linux desktop.
 9. **#164: a folder check reports `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`,** each of
-   which replaces the routed Copilot login without a word. Phase 1 shipped the registry's
-   `loginOverrides`, the presence-only probe, `loginOverrides` on a routed `check_folder` and the
-   `envrouter check` sentence; the window's verdict and the mock's `&check=token` follow. Not
+   which replaces the routed Copilot login without a word. Built in #217: the registry's
+   `loginOverrides` (registry data, never in `config.json`), the presence-only probe, `loginOverrides`
+   on a routed `check_folder`, `envrouter check`'s sentence, and the window's warn verdict (the mock's
+   `&check=token`). Not
    verified: that an empty variable is ignored (Copilot isn't installed on the dev machine), the
    Codespaces exception, the `gh auth token` fallback, WSL and a Linux desktop.
 10. **#165: the docs say what each home leaves shared** (Copilot's Keychain items, Codex's MCP
