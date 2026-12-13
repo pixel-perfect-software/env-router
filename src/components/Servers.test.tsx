@@ -229,6 +229,11 @@ describe('the server list', () => {
     const name = within(screen.getByRole('form', { name: 'Edit slow' })).getByLabelText('Name')
     await user.clear(name)
     await user.type(name, 'fast')
+    // The next frame comes before React's render, as it did on a busy CI runner: the row the save leads to isn't there yet.
+    stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(performance.now())
+      return 0
+    })
     await user.click(within(screen.getByRole('form', { name: 'Edit slow' })).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect((filter() as HTMLInputElement).value).toBe(''))
     expect(listed()).toHaveLength(8)

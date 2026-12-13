@@ -115,6 +115,16 @@ export function ServersView({
     setQuery('')
     search.current?.focus()
   }
+  // A row that takes focus once it's on screen. A save's row (renamed, or brought back by clearing the filter) appears only in the render
+  // the save leads to, which can come after the next frame, so a frame's callback could find no row and leave focus on the page.
+  const [focusWhenShown, setFocusWhenShown] = useState<string | null>(null)
+  useEffect(() => {
+    if (!focusWhenShown) return
+    const shownRow = document.querySelector<HTMLElement>(`[data-server="${CSS.escape(focusWhenShown)}"]`)
+    if (!shownRow) return
+    setFocusWhenShown(null)
+    if (document.activeElement === document.body) shownRow.focus()
+  })
 
   const duplicate = (name: string) => onGo({ kind: 'edit', name: null, template: duplicateDraft(name, config.mcpServers[name], new Set(names)) })
   // A click on a row's Check Server, until that server's editor takes it (once: a later remount mustn't check again, since a check is a click's).
@@ -404,9 +414,7 @@ export function ServersView({
               if (!serverMatches(name, server, words)) setQuery('')
               onDetail({ kind: 'edit', name })
               // The editor reopens from what was saved, so focus goes to the server's row rather than the page.
-              requestAnimationFrame(() => {
-                if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-server="${CSS.escape(name)}"]`)?.focus()
-              })
+              setFocusWhenShown(name)
             }}
             onDelete={selected ? () => remove(selected) : undefined}
             onDuplicate={selected && config.mcpServers[selected] ? () => duplicate(selected) : undefined}
