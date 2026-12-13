@@ -862,7 +862,7 @@ fn login_override_sentence(
         [] => return String::new(),
     };
     format!(
-        " {tool} signs in with {first}, which new {shell} windows set, not the login in {}; unset {list} to use that one.",
+        " Unset {list} to use the login in {}: new {shell} windows set {first}, and {tool} signs in with it.",
         tilde(Path::new(value), home)
     )
 }
@@ -1048,8 +1048,14 @@ mod tests {
             real: "/usr/bin/copilot".into(),
         };
         let line = verdict(&check, "copilot", Shell::Zsh, Path::new("/home/sam"));
-        assert!(line.contains("signs in with GH_TOKEN"), "{line}");
-        assert!(line.contains("unset GH_TOKEN and GITHUB_TOKEN"), "{line}");
+        assert!(
+            line.contains("Unset GH_TOKEN and GITHUB_TOKEN to use the login in"),
+            "{line}"
+        );
+        assert!(
+            line.contains("set GH_TOKEN, and copilot signs in with it"),
+            "{line}"
+        );
     }
 
     /// A machine that never had EnvRouter says so, and still names the store, since an item can

@@ -117,12 +117,12 @@ describe('verdictOf', () => {
     const v = verdictOf(base, zsh(true), 'copilot', true, SHIMS, HOME, `${HOME}/dev/work`)
     expect(v.tone).toBe('warn')
     expect(v.headline).toBe('Routed to Work')
-    expect(v.values.slice(0, 2)).toEqual([
-      { label: 'sets', value: 'COPILOT_HOME=~/.copilot-work' },
-      { label: 'account', value: 'GH_TOKEN' },
-    ])
-    expect(v.note).toContain('signs in with GH_TOKEN')
-    expect(v.note).toContain('unset GH_TOKEN and GITHUB_TOKEN')
+    // `sets` keeps its `via`; the account follows them.
+    expect(v.values.map((x) => x.label)).toEqual(['sets', 'via', 'account', 'runs'])
+    expect(v.values.find((x) => x.label === 'account')?.value).toBe('GH_TOKEN')
+    // What to do comes first, so a short window's one-line note keeps it.
+    expect(v.note).toMatch(/^Unset GH_TOKEN and GITHUB_TOKEN to use the login in ~\/\.copilot-work: /)
+    expect(v.note).toContain('set GH_TOKEN, and copilot signs in with it')
     expect(v.action).toEqual({ kind: 'recheck' })
     expect(offersFix(v)).toBe(false)
     const mcpOnly = verdictOf({ ...base, envVar: null, value: null, mcp: ['github'] }, zsh(true), 'copilot', true, SHIMS, HOME)
