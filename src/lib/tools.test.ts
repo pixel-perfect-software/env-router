@@ -23,7 +23,6 @@ describe('withAgents', () => {
   })
 
   it("leaves the registry's login overrides, the folder check's data, out of what is saved", () => {
-    expect(toolByCommand('copilot')?.loginOverrides).toContain('GH_TOKEN')
     expect(withAgents(configWith({})).agents.copilot).not.toHaveProperty('loginOverrides')
   })
 

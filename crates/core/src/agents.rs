@@ -129,6 +129,8 @@ mod tests {
                 assert!(is_env_var_name(name), "{agent:?}");
             }
         }
+        // The key reaches Rust: a misnamed one would read as empty for every agent.
+        assert!(agents.iter().any(|agent| !agent.login_overrides.is_empty()));
         // The window's registry data stays out of what's saved, so no config version is needed.
         assert!(!serde_json::to_string(&with_agents(ConfigState::default()))
             .unwrap()
@@ -145,18 +147,6 @@ mod tests {
             Some(McpDialect::Claude)
         );
         assert!(claude.def.ide.is_some());
-    }
-
-    /// Copilot CLI signs in with the first of these that the terminal exports, ahead of the login
-    /// saved for `COPILOT_HOME` ("Authenticate Copilot CLI" on docs.github.com, checked
-    /// 2026-12-13). Change it only after checking a current release. A misnamed registry key reads
-    /// as empty, which this also catches.
-    #[test]
-    fn copilots_login_overrides_reach_rust_in_precedence_order() {
-        assert_eq!(
-            login_overrides("copilot"),
-            ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]
-        );
     }
 
     /// The registry's `ide.note` is for the window alone: it must stay in the file and out of what

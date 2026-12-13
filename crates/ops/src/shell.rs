@@ -163,7 +163,8 @@ impl Shell {
     /// exported doesn't count. After the [`SHIM_VARS`] it prints, for each of `presence` (names that
     /// passed `is_env_var_name`), only [`SET_MARK`] and the name when the shell exports it
     /// non-empty: the value goes into a test inside the shell, never to EnvRouter. Tracing is
-    /// turned off first, so a startup file's `set -x` can't put a tested value on stderr.
+    /// turned off first and again just before those tests, so neither a startup file's `set -x`
+    /// nor a prompt hook's can put a tested value on stderr.
     fn probe(self, tool: &str, presence: &[String]) -> String {
         let hooks = self.prompt_hooks();
         let vars = SHIM_VARS.join(" ");
@@ -173,10 +174,12 @@ impl Shell {
             Shell::Bash => ("set +x; ", format!("for __envrouter_var in {names}; do [ -n \"$(command printenv \"$__envrouter_var\")\" ] && printf '%s\\n' \"{SET_MARK}$__envrouter_var\"; done; ")),
             Shell::Fish => ("set -e fish_trace; ", format!("for __envrouter_var in {names}; set -l __envrouter_value (command printenv $__envrouter_var); and test -n \"$__envrouter_value\"; and printf '%s\\n' \"{SET_MARK}$__envrouter_var\"; end; ")),
         };
+        // Off again right before the tests: a prompt hook, which runs after the startup files, may
+        // have turned tracing back on.
         let set = if presence.is_empty() {
             String::new()
         } else {
-            set
+            format!("{off}{set}")
         };
         match self {
             // `whence -v` names the file a function came from: "claude is a shell function
@@ -2165,7 +2168,16 @@ mod tests {
             let (_root, home) = zsh_home("");
             let file = shell.startup_files(&home).remove(0);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(&file, "export ENVROUTER_TEST_TOKEN=sekrit-164\nset -x\n").unwrap();
+            // Tracing on in the startup file, and turned on again by a prompt hook, which runs later.
+            let hook = match shell {
+                Shell::Zsh => "precmd() { set -x }\n",
+                _ => "PROMPT_COMMAND='set -x'\n",
+            };
+            fs::write(
+                &file,
+                format!("export ENVROUTER_TEST_TOKEN=sekrit-164\nset -x\n{hook}"),
+            )
+            .unwrap();
             let probe = shell.probe("claude", &["ENVROUTER_TEST_TOKEN".into()]);
             let out = shell.start(&home, &home.join("work/app"), &probe).unwrap();
             assert!(
