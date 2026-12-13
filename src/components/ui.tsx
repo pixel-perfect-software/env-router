@@ -192,8 +192,8 @@ export function Segmented<T extends string>({
   label: string
   /** `toolbar`: the titlebar's view switch, at toolbar-item height. */
   size?: 'small' | 'toolbar'
-  /** Value, label, and an optional leading icon. */
-  options: [T, string, ReactNode?][]
+  /** Value, label, an optional leading icon, and an optional tooltip that is also the button's description (a deprecated choice says so). */
+  options: [T, string, ReactNode?, string?][]
   value: T
   onChange: (value: T) => void
 }) {
@@ -228,10 +228,11 @@ export function Segmented<T extends string>({
           style={{ width: thumb.width, translate: `${thumb.left}px 0` }}
         />
       )}
-      {options.map(([option, text, icon]) => (
+      {options.map(([option, text, icon, hint]) => (
         <button
           key={option}
           type="button"
+          title={hint}
           aria-pressed={option === value}
           onClick={() => onChange(option)}
           className={`relative flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150 ${toolbar ? 'h-[30px] rounded-full px-3.5 text-body' : 'h-[22px] rounded-[5px] px-2.5 text-small'} ${

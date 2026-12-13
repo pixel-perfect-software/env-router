@@ -6,7 +6,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../lib/api'
 import { confirmDelete, confirmDiscard } from '../lib/confirm'
-import { hasMcpFiles, mcpAgentLabels, serverSummary } from '../lib/mcp'
+import { hasMcpFiles, mcpAgentLabels, serverSummary, skippedBy } from '../lib/mcp'
 import { splitLeaf, tildify } from '../lib/paths'
 import { usePlatform } from '../lib/platform'
 import { listOf, plural } from '../lib/text'
@@ -109,6 +109,8 @@ export function ProfileInspector({
   const asking = useRef(false)
   const libraryNames = Object.keys(library).sort((a, b) => a.localeCompare(b))
   const mcpAgents = mcpAgentLabels()
+  // Whether a server this profile hands out is one some agent skips: the line under the list then says it doesn't hold for every row.
+  const someSkipped = [...servers].some((name) => library[name] && skippedBy(library[name].transport).length > 0)
   const { revealLabelOf } = usePlatform()
 
   useEffect(() => {
@@ -422,6 +424,11 @@ export function ProfileInspector({
                             {serverSummary(library[server])}
                           </span>
                         </label>
+                        {on && skippedBy(library[server].transport).length > 0 && (
+                          <p className="pr-3 pb-1.5 pl-[68px] text-caption text-ink-2">
+                            Not loaded by {listOf(skippedBy(library[server].transport))}.
+                          </p>
+                        )}
                         {on && (
                           <ToolFilter
                             server={server}
@@ -438,7 +445,7 @@ export function ProfileInspector({
             </div>
             {libraryNames.length > 0 && mcpAgents.length > 0 && (
               <p className="mt-2 text-caption text-ink-2">
-                {listOf(mcpAgents)} {mcpAgents.length > 1 ? 'load' : 'loads'} these in this profile's folders.
+                {listOf(mcpAgents)} {mcpAgents.length > 1 ? 'load' : 'loads'} these in this profile's folders{someSkipped && ', except where marked'}.
               </p>
             )}
             {/* What the saved profile hands out, so it follows the saved servers, not the checkboxes above. */}

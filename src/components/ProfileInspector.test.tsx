@@ -4,6 +4,15 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, fn, it, spyOn } from 'provino'
 import { inspector, open, spyOnInvoke } from '../dev/windowTest'
 
+describe('MCP servers checklist', () => {
+  it('marks a server an agent skips and does not claim every agent loads every row', async () => {
+    const user = await open('?scenario=mcp')
+    await user.click(await screen.findByRole('button', { name: 'Edit Work' }))
+    expect(inspector().getByText('Not loaded by Codex CLI.')).toBeTruthy()
+    expect(inspector().getByText(/load these in this profile's folders, except where marked\./)).toBeTruthy()
+  })
+})
+
 describe('MCP folder', () => {
   it("is offered in the inspector only for a saved profile with servers, and asks for that profile's folder", async () => {
     const user = await open('?scenario=mcp')

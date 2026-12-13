@@ -38,8 +38,8 @@ selection of MCP servers from a library you keep in the app:
 | Agent       | Command   | Variable EnvRouter sets | How it hands over MCP servers                                                           |
 | ----------- | --------- | ----------------------- | --------------------------------------------------------------------------------------- |
 | Claude Code | `claude`  | `CLAUDE_CONFIG_DIR`     | `--mcp-config=<file>`                                                                   |
-| Copilot CLI | `copilot` | `COPILOT_HOME`          | `--additional-mcp-config=@<file>`                                                       |
-| Codex CLI   | `codex`   | `CODEX_HOME`            | `--config=mcp_servers.<name>={…}`, one inline table per server, no file; no SSE servers |
+| Copilot CLI | `copilot` | `COPILOT_HOME`          | `--additional-mcp-config=@<file>`; no WebSocket servers                              |
+| Codex CLI   | `codex`   | `CODEX_HOME`            | `--config=mcp_servers.<name>={…}`, one inline table per server, no file; no SSE or WebSocket servers |
 
 ## ✨ Features
 
@@ -256,8 +256,10 @@ its row, for **Duplicate…**, **Check Server** and **Delete…**.
   server's `command` or `url` fields. Comments and trailing commas are fine. One server opens in the editor; several open
   the import review. ⌘Return (Ctrl+Return) continues.
 - **Add Server** (the plus): fill in the editor by hand. **Connects with** picks a command the
-  agent starts (with arguments and environment variables), or a URL (HTTP or SSE) with headers.
-  Codex CLI has no SSE transport, so an SSE server reaches Claude Code and Copilot CLI, not Codex.
+  agent starts (with arguments and environment variables), or a URL (HTTP, SSE or WebSocket) with headers.
+  SSE is deprecated in the MCP spec, so the editor says so and suggests HTTP when the server offers it; Codex CLI has no SSE
+  transport, so an SSE server reaches Claude Code and Copilot CLI, not Codex. WebSocket (`wss://` or `ws://`) is Claude Code's
+  alone, and Copilot CLI and Codex CLI never get it.
 
 ### 👥 Choose which profiles use it
 

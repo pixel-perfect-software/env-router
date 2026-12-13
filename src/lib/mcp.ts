@@ -9,12 +9,17 @@ import type { ConfigState, McpDialect, McpServer, McpValue, Profile } from './ty
 
 export type Transport = McpServer['transport']
 
-export const TRANSPORTS: [Transport, string][] = [
-  ['stdio', 'Command'],
-  ['http', 'HTTP'],
-  ['sse', 'SSE'],
-  ['ws', 'WebSocket'],
+export const TRANSPORTS: { id: Transport; label: string; deprecated?: true }[] = [
+  { id: 'stdio', label: 'Command' },
+  { id: 'http', label: 'HTTP' },
+  { id: 'sse', label: 'SSE', deprecated: true },
+  { id: 'ws', label: 'WebSocket' },
 ]
+
+export const transportLabel = (transport: Transport) => TRANSPORTS.find((t) => t.id === transport)?.label ?? transport
+
+/** Whether the MCP spec has deprecated `transport`: said in text wherever someone chooses or meets one. */
+export const isDeprecated = (transport: Transport) => TRANSPORTS.some((t) => t.id === transport && t.deprecated)
 
 /** `McpDialect::takes`, from `transports.json`: a Rust test holds the file to what each dialect renders. */
 export const dialectTakes = (dialect: McpDialect, transport: Transport): boolean =>

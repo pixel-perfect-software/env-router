@@ -7,7 +7,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 // The mark's folder handing its tracks to three servers: an empty library's hero.
 import libraryArt from '../assets/servers-library.svg'
 import { getMcpTools } from '../lib/api'
-import { duplicateDraft, type ProfileChip, profilesUsing, type ServerDraft, serverMatches, TRANSPORTS } from '../lib/mcp'
+import { duplicateDraft, isDeprecated, type ProfileChip, profilesUsing, type ServerDraft, serverMatches, transportLabel } from '../lib/mcp'
 import { isKeyboardContextMenu } from '../lib/platform'
 import { plural, queryWords } from '../lib/text'
 import type { ConfigState, McpServer, ToolInfo } from '../lib/types'
@@ -287,7 +287,8 @@ export function ServersView({
                         </span>
                         <span className="flex items-center gap-1 text-caption text-ink-2">
                           <TransportIcon transport={server.transport} size={11} />
-                          {TRANSPORTS.find(([t]) => t === server.transport)?.[1]}
+                          {transportLabel(server.transport)}
+                          {isDeprecated(server.transport) && ' · Deprecated'}
                           {tools[name] && ` · ${plural(tools[name].length, 'tool', 'tools')}`}
                         </span>
                       </span>

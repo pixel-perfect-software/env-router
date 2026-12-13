@@ -31,6 +31,17 @@ describe('the server list', () => {
     expect(listed()).toEqual(expected)
   })
 
+  it('says in the editor that SSE is deprecated and which agent skips it, and that WebSocket reaches only Claude Code', async () => {
+    const user = await openServers()
+    await user.click(row('events'))
+    expect(screen.getByText(/Deprecated in the MCP spec; Codex CLI doesn't load it\./)).toBeTruthy()
+    expect(within(row('events')).getByText(/· Deprecated/)).toBeTruthy()
+
+    await user.click(row('live'))
+    expect(screen.getByText('Only Claude Code loads it.')).toBeTruthy()
+    expect(screen.queryByText(/Deprecated in the MCP spec/)).toBeNull()
+  })
+
   it('says so when nothing matches, and Clear Filter brings every server back to the field', async () => {
     const user = await openServers()
     await user.type(filter(), 'zzz')

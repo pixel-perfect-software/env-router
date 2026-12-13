@@ -17,6 +17,7 @@ import {
   serverSummary,
   TRANSPORTS,
   type Transport,
+  transportCaveat,
   withInit,
 } from '../lib/mcp'
 import { usePlatform } from '../lib/platform'
@@ -31,6 +32,13 @@ import { Button, Footer, invalidProps, PROFILE_FILL, ProfileDot, Segmented, Text
 
 /** The footer's error line, which a field in error is described by. */
 const ERROR_ID = 'server-error'
+
+const URL_PLACEHOLDER: Record<Transport, string> = {
+  stdio: '',
+  http: 'https://example.com/mcp',
+  sse: 'https://example.com/sse',
+  ws: 'wss://example.com/mcp',
+}
 
 export function ServerEditor({
   name,
@@ -257,11 +265,18 @@ export function ServerEditor({
           <legend className="mb-1.5 text-small font-medium text-ink-2">Connects with</legend>
           <Segmented
             label="Transport"
-            options={TRANSPORTS.map(([t, text]) => [t, text, <TransportIcon key={t} transport={t} size={12} />])}
+            options={TRANSPORTS.map(({ id, label, deprecated }) => [
+              id,
+              label,
+              <TransportIcon key={id} transport={id} size={12} />,
+              deprecated ? `${label}, deprecated` : undefined,
+            ])}
             value={draft.transport}
             onChange={(t: Transport) => set('transport', t)}
           />
         </fieldset>
+        {draft.transport === 'sse' && <Caution>{transportCaveat('sse')} Use HTTP if the server offers it.</Caution>}
+        {draft.transport === 'ws' && <p className="-mt-3 text-caption text-ink-2">{transportCaveat('ws')}</p>}
 
         {stdio ? (
           <>
@@ -335,7 +350,7 @@ export function ServerEditor({
                 type="url"
                 value={draft.url}
                 onChange={(e) => set('url', e.target.value)}
-                placeholder={draft.transport === 'sse' ? 'https://example.com/sse' : 'https://example.com/mcp'}
+                placeholder={URL_PLACEHOLDER[draft.transport]}
                 {...invalidProps(invalid === 'url', ERROR_ID)}
                 className="w-full"
               />
