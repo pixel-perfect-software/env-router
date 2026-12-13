@@ -137,7 +137,7 @@ jobs:
       contents: read
       packages: read # to pull the image
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:2d645642c11da781ffaf7647bb6cea427eff84a4da365e257dc99012ac196c62
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -170,7 +170,7 @@ jobs:
       packages: read # to pull the image
     # Ubuntu 22.04 inside, for its older glibc, so the builds run on more distros.
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:2d645642c11da781ffaf7647bb6cea427eff84a4da365e257dc99012ac196c62
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -301,7 +301,7 @@ jobs:
       contents: read
       packages: read # to pull the image
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:2d645642c11da781ffaf7647bb6cea427eff84a4da365e257dc99012ac196c62
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
