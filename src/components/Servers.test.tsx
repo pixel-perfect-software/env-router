@@ -129,7 +129,8 @@ describe('the server list', () => {
   })
 
   it('checks the server it was opened on, in the editor that shows the result', async () => {
-    const user = await openServers()
+    // At the real pace: the test pace finishes the check in 14 ms, which a slow runner's click outlasts before "Starting the server…" is read.
+    const user = await openServers('?scenario=mcp&pace=real')
     const invoked = spyOnInvoke()
     await user.click((await menuOf(user, 'github')).getByRole('menuitem', { name: 'Check Server' }))
     const form = within(await screen.findByRole('form', { name: 'Edit github' }))
@@ -218,6 +219,11 @@ describe('the server list', () => {
     await user.click(row('playwright'))
     await user.type(filter(), '@modelcontext')
     expect(listed()).toEqual(['github', 'postgres'])
+    // The next frame comes before React's render, as it can on a busy machine: the editor and its Delete button are still there.
+    stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(performance.now())
+      return 0
+    })
     await user.click(within(screen.getByRole('form', { name: 'Edit playwright' })).getByRole('button', { name: /^Delete/ }))
     await waitFor(() => expect(document.activeElement).toBe(row('postgres')))
   })
