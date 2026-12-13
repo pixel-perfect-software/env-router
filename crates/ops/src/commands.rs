@@ -659,12 +659,14 @@ pub(crate) fn uninstall_with(
 
 /// Opens `shell` the way a new terminal window would, in `folder`, and reports what running
 /// `tool` there would do. Never runs the tool itself.
+/// It also names, never with a value, which of the agent's `loginOverrides` (registry data,
+/// [`agents::login_overrides`]) the shell exports non-empty.
 /// A check that finds the tool routed, and starting, is also noted as done ([`checked_once`]),
 /// for first-run. It carries the same-name servers an agent's own files define with the other
 /// transport ([`mcp_clash`]) that the shim adds, which the shim can't see; the agent won't
 /// start with them, so such a check isn't done.
 pub fn check_folder(home: &Path, shell: Shell, folder: &Path, tool: &str) -> Result<FolderCheck> {
-    let mut check = shell::check_folder(shell, home, folder, tool)?;
+    let mut check = shell::check_folder(shell, home, folder, tool, &agents::login_overrides(tool))?;
     if let FolderCheck::Routed {
         profile_id: Some(id),
         value,
@@ -1773,6 +1775,7 @@ mod tests {
             mcp: Vec::new(),
             mcp_managed_by: None,
             mcp_clashes,
+            login_overrides: Vec::new(),
             via_alias: None,
             real: "/bin/t".into(),
         };

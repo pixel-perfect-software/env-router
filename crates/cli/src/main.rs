@@ -841,6 +841,32 @@ fn editor_line(status: &EditorStatus, home: &Path) -> String {
     )
 }
 
+/// When the profile sets the agent's variable but a new terminal exports a login-override
+/// variable, the sentence saying the account comes from that variable. Empty otherwise.
+fn login_override_sentence(
+    tool: &str,
+    shell: &str,
+    profile: &Option<String>,
+    env_var: &Option<String>,
+    value: &Option<String>,
+    overrides: &[String],
+    home: &Path,
+) -> String {
+    let (Some(_), Some(_), Some(value), Some(first)) = (profile, env_var, value, overrides.first())
+    else {
+        return String::new();
+    };
+    let list = match overrides {
+        [only] => only.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+        [] => return String::new(),
+    };
+    format!(
+        " {tool} signs in with {first}, which new {shell} windows set, not the login in {}; unset {list} to use that one.",
+        tilde(Path::new(value), home)
+    )
+}
+
 fn verdict(check: &FolderCheck, tool: &str, shell: Shell, home: &Path) -> String {
     let shell = shell.name();
     match check {
@@ -851,6 +877,7 @@ fn verdict(check: &FolderCheck, tool: &str, shell: Shell, home: &Path) -> String
             mcp,
             mcp_managed_by,
             mcp_clashes,
+            login_overrides,
             via_alias,
             real,
             ..
@@ -858,6 +885,15 @@ fn verdict(check: &FolderCheck, tool: &str, shell: Shell, home: &Path) -> String
             if !mcp_clashes.is_empty() {
                 return clash_line(tool, profile.as_deref(), mcp_clashes, home);
             }
+            let account = login_override_sentence(
+                tool,
+                shell,
+                profile,
+                env_var,
+                value,
+                login_overrides,
+                home,
+            );
             let route = match (profile, env_var, value) {
                 (None, _, _) => {
                     "no profile owns this folder, so it uses its own config".to_string()
@@ -872,7 +908,7 @@ fn verdict(check: &FolderCheck, tool: &str, shell: Shell, home: &Path) -> String
                 |expansion| format!("the alias `{expansion}`, then the shim"),
             );
             format!(
-                "Routed: {tool} in a new {shell} window runs through {through}; {route}{}. Runs {}.",
+                "Routed: {tool} in a new {shell} window runs through {through}; {route}{}. Runs {}.{account}",
                 mcp_managed_by.as_deref().map_or_else(
                     || mcp_suffix(mcp),
                     |path| format!(
@@ -995,6 +1031,25 @@ mod tests {
             problems: Vec::new(),
             remove_next: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_routed_check_says_which_variable_signs_in() {
+        let check = FolderCheck::Routed {
+            profile: Some("Work".into()),
+            profile_id: Some("1".into()),
+            env_var: Some("COPILOT_HOME".into()),
+            value: Some("/home/sam/.copilot-work".into()),
+            mcp: Vec::new(),
+            mcp_managed_by: None,
+            mcp_clashes: Vec::new(),
+            login_overrides: vec!["GH_TOKEN".into(), "GITHUB_TOKEN".into()],
+            via_alias: None,
+            real: "/usr/bin/copilot".into(),
+        };
+        let line = verdict(&check, "copilot", Shell::Zsh, Path::new("/home/sam"));
+        assert!(line.contains("signs in with GH_TOKEN"), "{line}");
+        assert!(line.contains("unset GH_TOKEN and GITHUB_TOKEN"), "{line}");
     }
 
     /// A machine that never had EnvRouter says so, and still names the store, since an item can

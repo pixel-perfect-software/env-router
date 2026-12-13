@@ -13,7 +13,7 @@ use crate::config::{AgentDef, ConfigState, IdeHook, LeadingOptions};
 const REGISTRY: &str = include_str!("../../../src/lib/agents.json");
 
 /// One registry entry. The window's display fields (`label`, `defaultPath`, `install`, `note`, `mark`) are
-/// skipped; Rust needs only what goes into `config.agents`. The same goes inside `ide`: its `note` is the
+/// skipped; Rust needs only what goes into `config.agents`, and the folder check's `loginOverrides`. The same goes inside `ide`: its `note` is the
 /// window's own line for the Editors popover, which `IdeHook` ignores, so never put
 /// `deny_unknown_fields` on `IdeHook` (the CLI would fail to read this registry) and don't save the note.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -22,6 +22,11 @@ pub struct KnownAgent {
     /// The command the shim stands in for, and the key in `Profile::tools` and `agents`.
     pub command: String,
     pub env_var: String,
+    /// Variables that, exported non-empty in a terminal, replace the login in the agent's routed
+    /// folder, highest precedence first. Only the folder check reads them, from the registry this
+    /// binary embeds, so they're never part of `config.agents` (or the config version).
+    #[serde(default)]
+    pub login_overrides: Vec<String>,
     #[serde(flatten)]
     pub def: AgentDef,
 }
@@ -29,6 +34,15 @@ pub struct KnownAgent {
 /// Every agent in the registry, in its order.
 pub fn known() -> Vec<KnownAgent> {
     serde_json::from_str(REGISTRY).expect("agents.json is checked by this module's tests")
+}
+
+/// The variables that replace `command`'s routed login when a terminal exports them, highest
+/// precedence first; none for an agent the registry doesn't know or has no such data for.
+pub fn login_overrides(command: &str) -> Vec<String> {
+    known()
+        .into_iter()
+        .find(|agent| agent.command == command)
+        .map_or_default(|agent| agent.login_overrides)
 }
 
 /// `config` with each registry agent it doesn't name yet added, for callers without the window.
@@ -110,7 +124,15 @@ mod tests {
         for agent in &agents {
             assert!(is_command_name(&agent.command), "{agent:?}");
             assert!(is_env_var_name(&agent.env_var), "{agent:?}");
+            // They're interpolated into a shell script by the folder check.
+            for name in &agent.login_overrides {
+                assert!(is_env_var_name(name), "{agent:?}");
+            }
         }
+        // The window's registry data stays out of what's saved, so no config version is needed.
+        assert!(!serde_json::to_string(&with_agents(ConfigState::default()))
+            .unwrap()
+            .contains("loginOverrides"));
         // Saving validates the descriptors (the `=` in each flag among them), so these must pass.
         validate(
             &with_agents(ConfigState::default()),
@@ -123,6 +145,18 @@ mod tests {
             Some(McpDialect::Claude)
         );
         assert!(claude.def.ide.is_some());
+    }
+
+    /// Copilot CLI signs in with the first of these that the terminal exports, ahead of the login
+    /// saved for `COPILOT_HOME` ("Authenticate Copilot CLI" on docs.github.com, checked
+    /// 2026-12-13). Change it only after checking a current release. A misnamed registry key reads
+    /// as empty, which this also catches.
+    #[test]
+    fn copilots_login_overrides_reach_rust_in_precedence_order() {
+        assert_eq!(
+            login_overrides("copilot"),
+            ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]
+        );
     }
 
     /// The registry's `ide.note` is for the window alone: it must stay in the file and out of what

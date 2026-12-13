@@ -86,6 +86,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -109,6 +110,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -136,6 +138,7 @@ describe('verdictOf', () => {
         { server: 'linear', file: '/Volumes/dots/.codex/config.toml', openable: false },
         { server: 'github', file: `${HOME}/dev/work/.codex/config.toml`, openable: true },
       ],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     })
@@ -159,6 +162,7 @@ describe('verdictOf', () => {
       mcp: ['github'],
       mcpManagedBy: null,
       mcpClashes: [{ server: 'github', file: '/opt/repo/.codex/config.toml', openable: false }],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -181,6 +185,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: 'claude --model opus',
       real: '/opt/bin/claude',
     })
@@ -200,6 +205,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: managed,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -222,6 +228,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     })
@@ -240,6 +247,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }
@@ -261,6 +269,7 @@ describe('verdictOf', () => {
       mcp: [],
       mcpManagedBy: null,
       mcpClashes: [],
+      loginOverrides: [],
       viaAlias: null,
       real: '/opt/bin/claude',
     }

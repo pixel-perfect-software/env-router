@@ -14,7 +14,8 @@
 // - `&check=` forces what Check Folder finds: routed (default: worked out from the config),
 //   managed (an admin's managed-mcp.json turns the profile's MCP servers off), clash (the agent's own ~/.codex/config.toml defines
 //   the first server the profile hands it with the other transport; none if it hands none, as the backend only reports servers the shim adds), alias (the run
-//   goes through `alias claude='claude --model opus'`), shadowedOnPath,
+//   goes through `alias claude='claude --model opus'`), token (a new terminal exports GH_TOKEN and GITHUB_TOKEN, which sign Copilot in
+//   instead of the routed login; check Copilot), shadowedOnPath,
 //   byPromptHook, shadowedByShell (an alias, so no origin), notFound,
 //   notInstalled, owned (the owner sets no config for the agent), unowned (no profile owns the folder), shimFailed (empty message, as when macOS kills a shim), timeout or noPath (the
 //   two ways the shell itself fails). Use it with a populated scenario, where the shell is on.
@@ -1369,6 +1370,7 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
           mcp: [],
           mcpManagedBy: null,
           mcpClashes: [],
+          loginOverrides: [],
           viaAlias: null,
           real: `${HOME}/.local/bin/${command}`,
         } satisfies FolderCheck
@@ -1396,6 +1398,11 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
               : '/etc/claude-code/managed-mcp.json'
             : null,
         mcpClashes: forcedCheck === 'clash' ? mcp.slice(0, 1).map((server) => ({ server, file: `${HOME}/.codex/config.toml`, openable: true })) : [],
+        // What a terminal with gh or GitHub Actions' variables would export, of the agent's own list.
+        loginOverrides:
+          forcedCheck === 'token'
+            ? (KNOWN_TOOLS.find((t) => t.command === command)?.loginOverrides ?? []).filter((n) => n === 'GH_TOKEN' || n === 'GITHUB_TOKEN')
+            : [],
         viaAlias: forcedCheck === 'alias' ? `${command} --model opus` : null,
         real: `${HOME}/.local/bin/${command}`,
       } satisfies FolderCheck

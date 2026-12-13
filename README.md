@@ -385,7 +385,7 @@ folder its MCP files are written to.
 | `envrouter install`                                             | Installs the shim, the secrets helper and the CLI into `~/.envrouter/bin`, and a shim per agent. When that changes the installed files, it renders the MCP files again to match, and asks the system's store once to let the new helper in               |
 | `envrouter shell on\|off <zsh\|bash\|fish>`                     | Adds or removes the block in that shell's startup files                                                                                                                                                                                                  |
 | `envrouter editor on\|off <editor> [--agent <command>]`         | Routes an editor extension (`code`, `cursor`, `remote-code` for the VS Code Server, …)                                                                                                                                                                   |
-| `envrouter check [folder] [--tool <command>] [--shell <shell>]` | Starts a shell the way a new terminal would and reports what running the agent there does; exits 1 unless it's routed, and when Codex won't start there because one of its own files defines a server of the profile's with the other transport          |
+| `envrouter check [folder] [--tool <command>] [--shell <shell>]` | Starts a shell the way a new terminal would and reports what running the agent there does; exits 1 unless it's routed, when Codex won't start there because one of its own files defines a server of the profile's with the other transport, and names the token variable that signs Copilot in instead of the folder's login (still exit 0) |
 | `envrouter explain [folder] [--tool <command>]`                 | Which profile the saved config picks, without starting a shell                                                                                                                                                                                           |
 | `envrouter apply`                                               | Validates `~/.envrouter/config.json` after you edit it by hand, and renders its MCP files and shims                                                                                                                                                      |
 | `envrouter secret set <ID>`                                     | Stores the value of a server's secret in the system's store: piped in, or typed without echo; never on the command line                                                                                                                                  |
@@ -395,6 +395,8 @@ folder its MCP files are written to.
 
 `--tool` defaults to `claude`; pass `--tool copilot` for Copilot CLI or `--tool codex` for Codex CLI. `--shell` defaults to your
 login shell. Add `--json` to any command for machine-readable output.
+
+🔑 **A token in your terminal beats the folder's Copilot login.** Copilot CLI signs in with the first of `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` that a terminal exports, ahead of the login saved in the routed `COPILOT_HOME`. Check Folder and `envrouter check` name it (the variable's name only, never its value) so a folder routed to Work doesn't quietly run as your personal account; unset it to use the folder's login.
 
 The window and the CLI can both change the config while the window is open. When the window
 saves, it keeps whatever else changed in `config.json` meanwhile, and asks first only when the
