@@ -7,11 +7,24 @@ import { usePlatform } from '../lib/platform'
 import { Button, CloseIcon, IconButton, invalidProps, LockIcon, PlusIcon, StatusTile, TextField } from './ui'
 
 /** A warning tucked under the field it's about (or, `tucked={false}`, about the whole server): a well with the amber tile, one line, and maybe a fix. */
-export function Caution({ children, action, tucked = true }: { children: ReactNode; action?: ReactNode; tucked?: boolean }) {
+export function Caution({
+  children,
+  action,
+  tucked = true,
+  id,
+}: {
+  children: ReactNode
+  action?: ReactNode
+  tucked?: boolean
+  /** For a control that the caution describes (`aria-describedby`). */
+  id?: string
+}) {
   return (
     <div role={tucked ? undefined : 'status'} className={`${tucked ? '-mt-3 ' : ''}flex items-center gap-2 rounded-[8px] bg-well py-1.5 pr-1.5 pl-2`}>
       <StatusTile tone="warn" size={20} />
-      <p className="min-w-0 flex-1 py-0.5 text-small text-ink-2">{children}</p>
+      <p id={id} className="min-w-0 flex-1 py-0.5 text-small text-ink-2">
+        {children}
+      </p>
       {action}
     </div>
   )

@@ -32,6 +32,8 @@ import { Button, Footer, invalidProps, PROFILE_FILL, ProfileDot, Segmented, Text
 
 /** The footer's error line, which a field in error is described by. */
 const ERROR_ID = 'server-error'
+/** The note under Connects with about the chosen transport, which the control is described by. */
+const TRANSPORT_NOTE_ID = 'transport-note'
 
 const URL_PLACEHOLDER: Record<Transport, string> = {
   stdio: '',
@@ -273,10 +275,15 @@ export function ServerEditor({
             ])}
             value={draft.transport}
             onChange={(t: Transport) => set('transport', t)}
+            describedBy={transportCaveat(draft.transport) ? TRANSPORT_NOTE_ID : undefined}
           />
-          {draft.transport === 'ws' && <p className="mt-1.5 text-caption text-ink-2">{transportCaveat('ws')}</p>}
+          {draft.transport === 'ws' && (
+            <p id={TRANSPORT_NOTE_ID} className="mt-1.5 text-caption text-ink-2">
+              {transportCaveat('ws')}
+            </p>
+          )}
         </fieldset>
-        {draft.transport === 'sse' && <Caution>{transportCaveat('sse')} Use HTTP if the server offers it.</Caution>}
+        {draft.transport === 'sse' && <Caution id={TRANSPORT_NOTE_ID}>{transportCaveat('sse')} Use HTTP if the server offers it.</Caution>}
 
         {stdio ? (
           <>

@@ -33,8 +33,12 @@ export const skippedBy = (transport: Transport): string[] =>
 export function transportCaveat(transport: Transport): string | null {
   const skipped = skippedBy(transport)
   const loaders = KNOWN_TOOLS.filter((t) => t.mcp && dialectTakes(t.mcp.dialect, transport)).map((t) => toolLabel(t.command))
-  if (transport === 'sse') return `Deprecated in the MCP spec; ${listOf(skipped)} ${skipped.length > 1 ? "don't" : "doesn't"} load it.`
+  if (isDeprecated(transport)) {
+    if (skipped.length === 0) return 'Deprecated in the MCP spec.'
+    return `Deprecated in the MCP spec; ${listOf(skipped)} ${skipped.length > 1 ? "don't" : "doesn't"} load it.`
+  }
   if (skipped.length === 0) return null
+  if (loaders.length === 0) return 'No agent EnvRouter sets up loads it.'
   return `Only ${listOf(loaders)} ${loaders.length > 1 ? 'load' : 'loads'} it.`
 }
 

@@ -406,6 +406,7 @@ export function ProfileInspector({
                             type="checkbox"
                             className="sr-only"
                             checked={on}
+                            aria-describedby={on && skippedBy(library[server].transport).length > 0 ? `not-loaded-${server}` : undefined}
                             onChange={() =>
                               setServers((current) => {
                                 const next = new Set(current)
@@ -425,7 +426,7 @@ export function ProfileInspector({
                           </span>
                         </label>
                         {on && skippedBy(library[server].transport).length > 0 && (
-                          <p className={`${UNDER_ROW} pb-1.5 text-caption text-ink-2`}>
+                          <p id={`not-loaded-${server}`} className={`${UNDER_ROW} pb-1.5 text-caption text-ink-2`}>
                             Not loaded by {listOf(skippedBy(library[server].transport))}.
                           </p>
                         )}
@@ -525,13 +526,13 @@ function wrapTab(e: KeyboardEvent<HTMLElement>) {
 
 const sameTools = (a: string[], b: string[]) => a.length === b.length && a.every((tool) => b.includes(tool))
 
+/** A line under a server's row in the MCP checklist, aligned with the server's mark, past the checkbox. */
+const UNDER_ROW = 'pl-[36px] pr-3'
+
 /**
  * Under a server that's on: which of its tools the agent may use. A deny list, so a tool the
  * server adds later is on. Without a checked tool list, it says how many are off, if any.
  */
-/** A line under a server's row in the MCP checklist, aligned with the server's mark, past the checkbox. */
-const UNDER_ROW = 'pl-[36px] pr-3'
-
 function ToolFilter({
   server,
   tools,

@@ -188,8 +188,11 @@ export function Segmented<T extends string>({
   value,
   onChange,
   size = 'small',
+  describedBy,
 }: {
   label: string
+  /** The id of a note about the current choice, which the group is described by. */
+  describedBy?: string
   /** `toolbar`: the titlebar's view switch, at toolbar-item height. */
   size?: 'small' | 'toolbar'
   /** Value, label, an optional leading icon, and an optional tooltip that is also the button's description (a deprecated choice says so). */
@@ -219,7 +222,11 @@ export function Segmented<T extends string>({
   const raised =
     'bg-button shadow-[0_0.5px_1.5px_rgb(0_0_0/0.18),inset_0_0_0_1px_var(--er-select-edge)] forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none'
   return (
-    <fieldset ref={track} className={`relative flex w-fit shrink-0 bg-track p-[2px] ${toolbar ? 'rounded-full' : 'rounded-[7px]'}`}>
+    <fieldset
+      ref={track}
+      aria-describedby={describedBy}
+      className={`relative flex w-fit shrink-0 bg-track p-[2px] ${toolbar ? 'rounded-full' : 'rounded-[7px]'}`}
+    >
       <legend className="sr-only">{label}</legend>
       {toolbar && thumb && (
         <span
@@ -235,7 +242,7 @@ export function Segmented<T extends string>({
           title={hint}
           aria-pressed={option === value}
           onClick={() => onChange(option)}
-          className={`relative flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150 ${toolbar ? 'h-[30px] rounded-full px-3.5 text-body' : 'h-[22px] rounded-[5px] px-2.5 text-small'} ${
+          className={`relative flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150 ${toolbar ? 'h-[30px] rounded-full px-3.5 text-body' : 'h-6 rounded-[5px] px-2.5 text-small'} ${
             option === value
               ? `text-ink forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none ${toolbar ? '' : raised}`
               : 'text-ink-2 hover:text-ink'
