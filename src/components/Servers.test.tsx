@@ -218,6 +218,11 @@ describe('the server list', () => {
     await user.click(row('playwright'))
     await user.type(filter(), '@modelcontext')
     expect(listed()).toEqual(['github', 'postgres'])
+    // The next frame comes before React's render, as it can on a busy machine: the editor and its Delete button are still there.
+    stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(performance.now())
+      return 0
+    })
     await user.click(within(screen.getByRole('form', { name: 'Edit playwright' })).getByRole('button', { name: /^Delete/ }))
     await waitFor(() => expect(document.activeElement).toBe(row('postgres')))
   })

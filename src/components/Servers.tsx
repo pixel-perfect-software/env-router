@@ -115,15 +115,20 @@ export function ServersView({
     setQuery('')
     search.current?.focus()
   }
-  // A row that takes focus once it's on screen. A save's row (renamed, or brought back by clearing the filter) appears only in the render
-  // the save leads to, which can come after the next frame, so a frame's callback could find no row and leave focus on the page.
-  const [focusWhenShown, setFocusWhenShown] = useState<string | null>(null)
+  // Where focus goes after a save or a delete: a server's row (with none, the + button), once the render the change leads to is on
+  // screen. That render can come after the next frame: a save's row (renamed, or brought back by clearing the filter) isn't there yet,
+  // and a deleted server's editor still holds focus on its Delete button, so a frame's callback found no row, or focus not yet let go.
+  const [focusAfter, setFocusAfter] = useState<{ row: string | undefined; gone?: string } | null>(null)
   useEffect(() => {
-    if (!focusWhenShown) return
-    const shownRow = document.querySelector<HTMLElement>(`[data-server="${CSS.escape(focusWhenShown)}"]`)
-    if (!shownRow) return
-    setFocusWhenShown(null)
-    if (document.activeElement === document.body) shownRow.focus()
+    if (!focusAfter) return
+    // A deleted server still in the library hasn't left the screen, and neither has its editor.
+    if (focusAfter.gone !== undefined && focusAfter.gone in config.mcpServers) return
+    const target = focusAfter.row
+      ? document.querySelector<HTMLElement>(`[data-server="${CSS.escape(focusAfter.row)}"]`)
+      : document.getElementById('add-server')
+    if (!target) return
+    setFocusAfter(null)
+    if (document.activeElement === document.body) target.focus()
   })
 
   const duplicate = (name: string) => onGo({ kind: 'edit', name: null, template: duplicateDraft(name, config.mcpServers[name], new Set(names)) })
@@ -144,15 +149,10 @@ export function ServersView({
         .find((n) => shown.includes(n))
     )
   }
-  /** Focus after a server left the list: the row that took its place, or the + button. */
-  const focusRow = (name: string | undefined) =>
-    requestAnimationFrame(() => {
-      const row = name ? document.querySelector<HTMLElement>(`[data-server="${CSS.escape(name)}"]`) : null
-      if (document.activeElement === document.body) (row ?? document.getElementById('add-server'))?.focus()
-    })
+  /** After a delete, focus goes to the row that took the server's place, or the + button. */
   const remove = async (name: string) => {
     const next = neighbourOf(name)
-    if (await onConfirmDelete(name)) focusRow(next)
+    if (await onConfirmDelete(name)) setFocusAfter({ row: next, gone: name })
   }
 
   // The server whose menu is open, which washes its row (and, when its "…" opened the menu, holds that button in view, pressed):
@@ -414,7 +414,7 @@ export function ServersView({
               if (!serverMatches(name, server, words)) setQuery('')
               onDetail({ kind: 'edit', name })
               // The editor reopens from what was saved, so focus goes to the server's row rather than the page.
-              setFocusWhenShown(name)
+              setFocusAfter({ row: name })
             }}
             onDelete={selected ? () => remove(selected) : undefined}
             onDuplicate={selected && config.mcpServers[selected] ? () => duplicate(selected) : undefined}
