@@ -100,6 +100,36 @@ describe('verdictOf', () => {
     ])
   })
 
+  it("says the account comes from a token variable when the profile sets the agent's folder", () => {
+    const base: FolderCheck = {
+      status: 'routed',
+      profile: 'Work',
+      profileId: 'p2',
+      envVar: 'COPILOT_HOME',
+      value: `${HOME}/.copilot-work`,
+      mcp: [],
+      mcpManagedBy: null,
+      mcpClashes: [],
+      loginOverrides: ['GH_TOKEN', 'GITHUB_TOKEN'],
+      viaAlias: null,
+      real: '/opt/bin/copilot',
+    }
+    const v = verdictOf(base, zsh(true), 'copilot', true, SHIMS, HOME, `${HOME}/dev/work`)
+    expect(v.tone).toBe('warn')
+    expect(v.headline).toBe('Routed to Work')
+    expect(v.values.slice(0, 2)).toEqual([
+      { label: 'sets', value: 'COPILOT_HOME=~/.copilot-work' },
+      { label: 'account', value: 'GH_TOKEN' },
+    ])
+    expect(v.note).toContain('signs in with GH_TOKEN')
+    expect(v.note).toContain('unset GH_TOKEN and GITHUB_TOKEN')
+    expect(v.action).toEqual({ kind: 'recheck' })
+    expect(offersFix(v)).toBe(false)
+    const mcpOnly = verdictOf({ ...base, envVar: null, value: null, mcp: ['github'] }, zsh(true), 'copilot', true, SHIMS, HOME)
+    expect(mcpOnly.tone).toBe('ok')
+    expect(mcpOnly.values.some((x) => x.label === 'account')).toBe(false)
+  })
+
   it('counts MCP servers as routing, even when the profile leaves the config alone', () => {
     const base: FolderCheck = {
       status: 'routed',

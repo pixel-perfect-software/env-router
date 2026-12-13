@@ -127,6 +127,19 @@ export function verdictOf(
           action,
         }
       }
+      // The agent signs in with the first of these variables a new terminal exports, ahead of the login saved in the folder the profile sets.
+      if (check.loginOverrides.length > 0 && check.value) {
+        const [first] = check.loginOverrides
+        const account = [...values]
+        account.splice(values.findIndex((v) => v.label === 'sets') + 1, 0, { label: 'account', value: first })
+        return {
+          tone: 'warn',
+          headline: `Routed to ${check.profile}`,
+          note: `${tool} signs in with ${first}, which new ${name} windows set, not the login in ${tildify(check.value, home)}; unset ${listOf(check.loginOverrides)} to use that one.${managed ? ` Also, ${managed}.` : ''}`,
+          values: account,
+          action: { kind: 'recheck' },
+        }
+      }
       if (managed)
         return { tone: 'ok', headline: `Routed to ${check.profile}`, note: `${check.profile} sets ${tool}'s config, but ${managed}.`, values }
       return { tone: 'ok', headline: `Routed to ${check.profile}`, values }
