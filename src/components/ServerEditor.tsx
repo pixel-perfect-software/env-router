@@ -274,9 +274,9 @@ export function ServerEditor({
             value={draft.transport}
             onChange={(t: Transport) => set('transport', t)}
           />
+          {draft.transport === 'ws' && <p className="mt-1.5 text-caption text-ink-2">{transportCaveat('ws')}</p>}
         </fieldset>
         {draft.transport === 'sse' && <Caution>{transportCaveat('sse')} Use HTTP if the server offers it.</Caution>}
-        {draft.transport === 'ws' && <p className="-mt-3 text-caption text-ink-2">{transportCaveat('ws')}</p>}
 
         {stdio ? (
           <>

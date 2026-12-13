@@ -73,7 +73,6 @@ function Header({
   )
 }
 
-/** What each kind of access reads as on a row, with its icon. */
 /** What a transport needs said before it's imported or picked: SSE is deprecated (a warn tile, since text alone is easy to skim), WebSocket reaches one agent. */
 function TransportNote({ transport }: { transport: Transport }) {
   const note = transportCaveat(transport)
@@ -86,6 +85,7 @@ function TransportNote({ transport }: { transport: Transport }) {
   )
 }
 
+/** What each kind of access reads as on a row, with its icon. */
 const ACCESS: Record<Access, [string, ReactNode]> = {
   secret: ['Needs a secret', <LockIcon key="secret" />],
   mcp: ['Sign in with /mcp', <SignInIcon key="mcp" />],

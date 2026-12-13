@@ -425,7 +425,7 @@ export function ProfileInspector({
                           </span>
                         </label>
                         {on && skippedBy(library[server].transport).length > 0 && (
-                          <p className="pr-3 pb-1.5 pl-[68px] text-caption text-ink-2">
+                          <p className={`${UNDER_ROW} pb-1.5 text-caption text-ink-2`}>
                             Not loaded by {listOf(skippedBy(library[server].transport))}.
                           </p>
                         )}
@@ -529,6 +529,9 @@ const sameTools = (a: string[], b: string[]) => a.length === b.length && a.every
  * Under a server that's on: which of its tools the agent may use. A deny list, so a tool the
  * server adds later is on. Without a checked tool list, it says how many are off, if any.
  */
+/** A line under a server's row in the MCP checklist, aligned with the server's mark, past the checkbox. */
+const UNDER_ROW = 'pl-[36px] pr-3'
+
 function ToolFilter({
   server,
   tools,
@@ -541,12 +544,10 @@ function ToolFilter({
   onChange: (off: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  // Aligned with the server's mark, past the checkbox.
-  const indent = 'pl-[36px] pr-3'
   if (!tools) {
     return (
       <p
-        className={`${indent} pb-1.5 text-caption text-ink-2 ${off.length ? '' : 'italic'}`}
+        className={`${UNDER_ROW} pb-1.5 text-caption text-ink-2 ${off.length ? '' : 'italic'}`}
         title="Check the server in MCP Servers to choose its tools."
       >
         {off.length ? `${plural(off.length, 'tool', 'tools')} off` : 'All tools'}
@@ -557,7 +558,7 @@ function ToolFilter({
   const summary = offHere === 0 ? `All ${tools.length} tools` : `${tools.length - offHere} of ${tools.length} tools on`
   const id = `tools-${server}`
   return (
-    <div className={`${indent} pb-1`}>
+    <div className={`${UNDER_ROW} pb-1`}>
       <div className="flex items-center gap-1">
         <button
           type="button"
