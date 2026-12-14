@@ -16,6 +16,7 @@ import type {
   Pasted,
   Place,
   Preview,
+  RegistrySearch,
   SaveOutcome,
   ServerCheck,
   SetupStatus,
@@ -95,6 +96,12 @@ export const getMcpTools = () => invoke<Record<string, ToolInfo[]>>('get_mcp_too
 export const importCandidates = (payload: ConfigState) => invoke<ImportCandidate[]>('import_candidates', { payload })
 /** The servers in pasted JSON. Rejects with a message to show as is. */
 export const parseMcpJson = (text: string) => invoke<Pasted>('parse_mcp_json', { text })
+
+/**
+ * Servers in the Official MCP Registry whose name holds `query` (3 characters or more), mapped onto the library's. Sends `query` and
+ * EnvRouter's version to registry.modelcontextprotocol.io, so call it only once the user has asked. Rejects with a sentence to show as is.
+ */
+export const searchRegistry = (query: string) => invoke<RegistrySearch>('search_mcp_registry', { query })
 
 /**
  * Turns routing off in every shell and editor, deletes the stored MCP secrets and `~/.envrouter`, and names the commands that

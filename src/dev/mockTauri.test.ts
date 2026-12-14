@@ -56,6 +56,16 @@ describe('server tool lists', () => {
   })
 })
 
+describe('the Official MCP Registry', () => {
+  it("refuses a short query and a rate limit in mcp_registry's words", async () => {
+    const call = await boot('?scenario=mcp&registry=limited')
+    await expect(call('search_mcp_registry', { query: ' ab ' })).rejects.toBe('Type at least 3 characters to search the Official MCP Registry.')
+    await expect(call('search_mcp_registry', { query: 'brave' })).rejects.toBe(
+      'The Official MCP Registry is limiting requests from this network. Try again in a minute.',
+    )
+  })
+})
+
 describe('import', () => {
   it('finds nothing on a first run', async () => {
     const call = await boot('')

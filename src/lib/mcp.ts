@@ -5,7 +5,7 @@ import type { PlatformInfo } from './platform'
 import { listOf, matchesWords } from './text'
 import { KNOWN_TOOLS, toolLabel } from './tools'
 import transports from './transports.json'
-import type { ConfigState, McpDialect, McpServer, McpValue, Profile } from './types'
+import type { ConfigState, McpDialect, McpServer, McpValue, Profile, RegistryEntry } from './types'
 
 export type Transport = McpServer['transport']
 
@@ -301,6 +301,31 @@ export function draftFromCatalog(name: string, server: McpServer, secrets: Recor
   const draft = draftOf(name, server)
   const seal = (row: Pair): Pair => (row.key in secrets ? { key: row.key, value: { secret: newSecretId(), value: '' }, hint: secrets[row.key] } : row)
   return { ...draft, env: draft.env.map(seal), headers: draft.headers.map(seal) }
+}
+
+/** The name a registry server is added under: the part of its registry name after the namespace (`brave-search-mcp-server`). */
+export const registryServerName = (registryName: string) => asServerName(registryName.slice(registryName.lastIndexOf('/') + 1))
+
+/**
+ * A new server's draft from an Official MCP Registry entry. Its secret env and header values, and secret arguments, start empty and
+ * headed for the Keychain; each env or header input gets its hint. A URL part or a plain argument to fill in is left as it is: the
+ * entry's row lists it.
+ */
+export function draftFromRegistry(name: string, entry: RegistryEntry): ServerDraft {
+  const draft = draftOf(name, entry.server)
+  const fill = (rows: Pair[], field: 'env' | 'header'): Pair[] =>
+    rows.map((row) => {
+      const input = entry.inputs.find((i) => i.field === field && i.name === row.key)
+      if (!input || input.field === 'arg' || input.field === 'url') return row
+      return input.secret ? { key: row.key, value: { secret: newSecretId(), value: '' }, hint: input.hint } : { ...row, hint: input.hint }
+    })
+  const secretArg = (index: number) => entry.inputs.some((i) => i.field === 'arg' && i.index === index && i.secret)
+  return {
+    ...draft,
+    args: draft.args.map((arg, i) => (secretArg(i) ? { secret: newSecretId(), value: '' } : arg)),
+    env: fill(draft.env, 'env'),
+    headers: fill(draft.headers, 'header'),
+  }
 }
 
 /**

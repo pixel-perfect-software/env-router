@@ -329,3 +329,43 @@ export interface ServerCheck {
   /** The last lines a stdio server wrote to stderr, when it failed. */
   log: string | null
 }
+
+/** `mcp_registry::RegistrySearch`: one page of the Official MCP Registry's answer to a search, mapped onto EnvRouter's servers. */
+export interface RegistrySearch {
+  entries: RegistryEntry[]
+  /** Entries that matched but that EnvRouter can't set up (another runner or transport, a secret in a URL, an entry it can't read). */
+  skipped: number
+  /** More servers match than one page holds. */
+  more: boolean
+}
+
+/** `mcp_registry::Runner`: what starts the server. `remote`: the publisher hosts it at a URL. */
+export type RegistryRunner = 'remote' | 'npm' | 'pypi' | 'oci'
+
+/** `mcp_registry::RegistryEntry`: one server from the registry, as EnvRouter would add it. Published by its author, not reviewed. */
+export interface RegistryEntry {
+  /** Its name in the registry, namespace first: `io.github.brave/brave-search-mcp-server`. */
+  registryName: string
+  title: string | null
+  description: string
+  version: string
+  /** Its publisher deprecated it; `statusMessage` may say why or what replaces it. */
+  deprecated: boolean
+  statusMessage: string | null
+  runner: RegistryRunner
+  /** Pinned to `version`. A secret value is an empty string, for the window to seal. */
+  server: McpServer
+  /** What the user has to supply before it works. */
+  inputs: RegistryInput[]
+  websiteUrl: string | null
+}
+
+/**
+ * `mcp_registry::Input`: a value the user supplies. `env` and `header` name a key in the server's table, `arg` an index into its
+ * `args`; `url` is a part of the URL that has no value. `hint` is what to type there.
+ */
+export type RegistryInput =
+  | { field: 'env'; name: string; hint: string; secret: boolean }
+  | { field: 'header'; name: string; hint: string; secret: boolean }
+  | { field: 'arg'; index: number; hint: string; secret: boolean }
+  | { field: 'url'; hint: string }

@@ -27,6 +27,8 @@
 // - `&store=off`: there's no secret store, so saving a secret (or checking a server that needs
 //   a saved one) fails as it does there, and a save that drops a secret goes through with a warning. Off macOS the setup status says so up front
 //   (`secretStoreProblem`); on macOS nothing can tell until a save, so it stays null.
+// - `&registry=limited`: the Official MCP Registry answers 429, so a Catalog search there says it's limiting requests; `&registry=down`:
+//   it can't be reached. Otherwise a search matches six entries by name (`github` finds most), one of which EnvRouter can't add.
 // - `&pace=real`: only in a test run, where the commands' waits are cut to 1/100 of their length (the browser review keeps them); this keeps them whole,
 //   for a test that needs a command still running while it acts.
 // - `&fail=home|status|shell|editor|reveal|uninstall`: the home folder can't be found (the unloaded banner, with no file to open),
@@ -77,6 +79,8 @@ import type {
   Place,
   Platform,
   Profile,
+  RegistryEntry,
+  RegistrySearch,
   RevealFailed,
   SaveOutcome,
   ServerCheck,
@@ -999,11 +1003,103 @@ const popupMenu = (entries: MenuEntry[], at: { x: number; y: number } = pointer)
 
 const failed = (status: ServerCheck['status'], message: string, log: string | null = null): ServerCheck => ({ status, tools: [], message, log })
 
+/** `?registry=limited`: the Official MCP Registry answers 429; `down`: it can't be reached. Searching works otherwise. */
+const registry = params.get('registry')
+
+/**
+ * What the Official MCP Registry holds here, mapped as `mcp_registry` maps it, fresh on each call. Modelled on live entries: Brave's npm
+ * server, a PyPI one with a plain value to fill in, GitHub's container with a secret passed by `-e`, a hosted server with a secret
+ * header, and a deprecated SSE one. A NuGet server matches too, and counts as one EnvRouter can't add.
+ */
+const registryEntries = (): (RegistryEntry | 'unusable')[] => [
+  {
+    registryName: 'io.github.brave/brave-search-mcp-server',
+    title: 'Brave Search',
+    description: "Web, local, image, video and news search through Brave's Search API.",
+    version: '2.2.0',
+    deprecated: false,
+    statusMessage: null,
+    runner: 'npm',
+    server: { transport: 'stdio', command: 'npx', args: ['-y', '@brave/brave-search-mcp-server@2.2.0'], env: { BRAVE_API_KEY: '' } },
+    inputs: [{ field: 'env', name: 'BRAVE_API_KEY', hint: 'Your API key for the Brave Search API', secret: true }],
+    websiteUrl: 'https://github.com/brave/brave-search-mcp-server',
+  },
+  {
+    registryName: 'io.github.paperlab/arxiv-mcp-server',
+    title: null,
+    description: 'Search arXiv and read papers, kept in a folder of your choosing.',
+    version: '0.4.1',
+    deprecated: false,
+    statusMessage: null,
+    runner: 'pypi',
+    server: { transport: 'stdio', command: 'uvx', args: ['arxiv-mcp-server@0.4.1'], env: { ARXIV_STORAGE_PATH: '' } },
+    inputs: [{ field: 'env', name: 'ARXIV_STORAGE_PATH', hint: 'The folder downloaded papers go to', secret: false }],
+    websiteUrl: null,
+  },
+  {
+    registryName: 'io.github.github/github-mcp-server',
+    title: 'GitHub',
+    description: 'Connect AI assistants to GitHub: manage repositories, issues and pull requests, and read code.',
+    version: '2.3.0',
+    deprecated: false,
+    statusMessage: null,
+    runner: 'oci',
+    server: {
+      transport: 'stdio',
+      command: 'docker',
+      args: ['run', '--init', '-i', '--rm', '-e', 'GITHUB_PERSONAL_ACCESS_TOKEN', 'ghcr.io/github/github-mcp-server:2.3.0'],
+      env: { GITHUB_PERSONAL_ACCESS_TOKEN: '' },
+    },
+    inputs: [{ field: 'env', name: 'GITHUB_PERSONAL_ACCESS_TOKEN', hint: 'A GitHub personal access token', secret: true }],
+    websiteUrl: 'https://github.com/github/github-mcp-server',
+  },
+  {
+    registryName: 'com.notedeck/notes',
+    title: 'Notedeck',
+    description: 'Read and write the notes in your Notedeck workspace.',
+    version: '1.8.0',
+    deprecated: false,
+    statusMessage: null,
+    runner: 'remote',
+    server: { transport: 'http', url: 'https://mcp.notedeck.com/mcp', headers: { Authorization: '' } },
+    inputs: [{ field: 'header', name: 'Authorization', hint: 'Bearer and an API token from Settings, then API', secret: true }],
+    websiteUrl: 'https://notedeck.com',
+  },
+  {
+    registryName: 'io.github.skycast/weather-mcp',
+    title: 'Skycast Weather',
+    description: 'Forecasts and current conditions for any place.',
+    version: '0.9.0',
+    deprecated: true,
+    statusMessage: 'Moved to io.github.skycast/weather, which serves streamable HTTP.',
+    runner: 'remote',
+    server: { transport: 'sse', url: 'https://weather.skycast.dev/sse', headers: {} },
+    inputs: [],
+    websiteUrl: null,
+  },
+  'unusable',
+]
+
+/** The NuGet server's name, which EnvRouter can't run, so a search matching it counts it in `skipped`. */
+const UNUSABLE_NAME = 'io.github.dotnet-tools/nuget-mcp'
+
+/** `mcp_registry::search`: its checks and messages, then a name-only, case-insensitive match. */
+const searchRegistry = (raw: string): RegistrySearch => {
+  const query = raw.trim()
+  if ([...query].length < 3) throw 'Type at least 3 characters to search the Official MCP Registry.'
+  if (registry === 'limited') throw 'The Official MCP Registry is limiting requests from this network. Try again in a minute.'
+  if (registry === 'down') throw "Couldn't reach registry.modelcontextprotocol.io: dns error: failed to lookup address information."
+  const matches = (name: string) => name.toLowerCase().includes(query.toLowerCase())
+  const found = registryEntries().filter((entry) => matches(entry === 'unusable' ? UNUSABLE_NAME : entry.registryName))
+  const entries = found.filter((entry): entry is RegistryEntry => entry !== 'unusable')
+  return { entries, skipped: found.length - entries.length, more: false }
+}
+
 /** What `home()` in src-tauri answers once an uninstall has finished. */
 const UNINSTALLED = 'EnvRouter is uninstalled. Quit it to finish.'
 
 /** The commands that never ask for the home folder, so the guard in `home()` doesn't stop them. */
-const UNGUARDED = ['set_unsaved_edits', 'quit_app', 'take_menu_request', 'parse_mcp_json', 'open_help']
+const UNGUARDED = ['set_unsaved_edits', 'quit_app', 'take_menu_request', 'parse_mcp_json', 'search_mcp_registry', 'open_help']
 
 /** `uninstall::remove_next`, as an app installed the usual way would hear it. */
 const removeNext = (): UninstallReport['removeNext'] =>
@@ -1197,6 +1293,9 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
       return importCandidates(a.payload as ConfigState)
     case 'parse_mcp_json':
       return parsePasted(String(a.text ?? ''))
+    case 'search_mcp_registry':
+      await delay(600)
+      return searchRegistry(String(a.query ?? ''))
     case 'get_mcp_tools': {
       if (configBroken) return respond('get_config', {})
       const known = [...toolCache].filter(([name, cached]) => same(config.mcpServers[name], cached.server))

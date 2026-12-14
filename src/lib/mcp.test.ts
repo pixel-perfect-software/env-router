@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'provino'
 import {
   draftFromCatalog,
+  draftFromRegistry,
   draftOf,
   duplicateDraft,
   freeName,
@@ -181,6 +182,43 @@ describe('imports and the catalog', () => {
     )
     expect(draft.headers[0]).toMatchObject({ key: 'Authorization', hint: 'Bearer …' })
     expect(serverOf(draft, true)).toMatchObject({ error: 'Enter a value for Authorization, or remove it.' })
+  })
+
+  it("seals a registry entry's secret header and argument, empty and under new ids, and hints its plain values", () => {
+    const remote = draftFromRegistry('notes', {
+      registryName: 'com.notedeck/notes',
+      title: null,
+      description: '',
+      version: '1.0.0',
+      deprecated: false,
+      statusMessage: null,
+      runner: 'remote',
+      server: { transport: 'http', url: 'https://mcp.notedeck.com/mcp', headers: { Authorization: '' } },
+      inputs: [{ field: 'header', name: 'Authorization', hint: 'Bearer and a token', secret: true }],
+      websiteUrl: null,
+    })
+    expect(remote.headers[0]).toMatchObject({ key: 'Authorization', value: { value: '' }, hint: 'Bearer and a token' })
+    const local = draftFromRegistry('db', {
+      registryName: 'io.github.x/db',
+      title: null,
+      description: '',
+      version: '0.1.0',
+      deprecated: false,
+      statusMessage: null,
+      runner: 'pypi',
+      server: { transport: 'stdio', command: 'uvx', args: ['db-mcp@0.1.0', '--dsn', ''], env: { DB_PATH: '' } },
+      inputs: [
+        { field: 'arg', index: 2, hint: 'Connection string', secret: true },
+        { field: 'env', name: 'DB_PATH', hint: 'Where the database lives', secret: false },
+      ],
+      websiteUrl: null,
+    })
+    expect(local.args.slice(0, 2)).toEqual(['db-mcp@0.1.0', '--dsn'])
+    expect(isPending(local.args[2]) && local.args[2].value).toBe('')
+    expect(local.env[0]).toEqual({ key: 'DB_PATH', value: '', hint: 'Where the database lives' })
+    // Each sealed value gets an id of its own.
+    const header = remote.headers[0].value
+    expect(isPending(header) && isPending(local.args[2]) && header.secret !== local.args[2].secret).toBe(true)
   })
 
   it('locks a token by its shape under a harmless name, and flags plain credentials it leaves alone', () => {
