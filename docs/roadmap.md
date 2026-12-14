@@ -559,7 +559,7 @@ Parked.
     docs don't claim the drop; the row suggests `--log-level all` for a server that still goes missing.
 11. **#166: the catalog looks servers up in the official MCP Registry** (v0.1, still preview;
     50,434 entries, so no full snapshot), mapping `registryType` rather than the mostly absent
-    `runtimeHint`. Built in #166's PR: `search_mcp_registry` (`ops::mcp_registry`, over rpc too) and a
+    `runtimeHint`. Built in #220: `search_mcp_registry` (`ops::mcp_registry`, over rpc too) and a
     section under the Catalog's curated list, searched only when the user asks, with the "Data from
     the Official MCP Registry" attribution. Not verified: the per-IP rate limits (read from the
     registry's deploy source), PyPI entry points matching their package names, the live run against
