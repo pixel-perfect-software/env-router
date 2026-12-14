@@ -51,7 +51,8 @@ selection of MCP servers from a library you keep in the app:
   server. Turn off individual tools per profile once a check has listed them.
 - 📥 **Import, paste and catalog.** Bring in the servers your agents already define (EnvRouter only
   reads their files, Codex's TOML included), paste a server's JSON or TOML straight from its README, search a catalog of nearly 90
-  vendors' own servers (hosted or local, and what each needs to sign in), or add one by hand.
+  vendors' own servers (hosted or local, and what each needs to sign in) and, when you ask, the
+  Official MCP Registry beneath it, or add one by hand.
   Duplicate a server or a profile to start from one you have.
 - 🔑 **Secrets in your system's store.** API keys and tokens you enter go to the macOS Keychain,
   the Linux keyring, or, inside WSL, the Windows Credential Manager. Never `config.json` or a
@@ -230,6 +231,15 @@ its row, for **Duplicate…**, **Check Server** and **Delete…**.
   (**No sign-in**, **Sign-in**, **Secret**). Picking one opens the editor filled in, with any
   secret fields empty and the expected format as a hint. An `npx` server comes pinned to the
   package's current release.
+- **Search the Official MCP Registry** (under the catalog's own list): type at least 3 characters
+  and choose **Search the Official MCP Registry**. Nothing is sent until you do, and the search
+  then follows what you type for as long as the Catalog stays open. Each result shows its
+  publisher's namespace, whether it's hosted or runs locally, and what it needs; picking one
+  opens the editor filled in, with secrets empty and `npx`, `uvx` and container servers pinned to
+  the listed version. Results are published by their authors and not reviewed by EnvRouter, so
+  check one before you add it. *Data from the Official MCP Registry*
+  ([registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io), CC0); EnvRouter
+  isn't affiliated with it.
 - **Import from Your Agents** (the import icon): lists the servers your agents already define, in
   Claude Code's `.claude.json` (your home folder and each profile's config folder) and any
   `.mcp.json` in a trigger folder, and in Copilot's `mcp-config.json` and the `.mcp.json` and
@@ -539,8 +549,12 @@ Your agents' own config folders are yours; EnvRouter only creates missing ones.
 ### 🔒 Privacy and security
 
 EnvRouter has no account, no telemetry and no background process. It makes network requests
-only when you check an MCP server (a remote one, or an `npx` one npm has to download) or look up
-a package's version, which runs your own npm. Secret values never appear in `config.json` or in
+only when you check an MCP server (a remote one, or an `npx` one npm has to download), look up
+a package's version, which runs your own npm, or search the Official MCP Registry from the
+Catalog. That search sends only what you typed and EnvRouter's version (as the User-Agent) to
+registry.modelcontextprotocol.io, starting when you choose **Search the Official MCP Registry**
+and following what you type until you close the Catalog. Entries there are published by their
+authors, so check one before adding it. Secret values never appear in `config.json` or in
 a rendered file, and the window never reads them back once they're saved. Where they go depends
 on the server:
 
@@ -592,6 +606,7 @@ on the server:
 | A command server that needs a secret is blocked by your organization's MCP allowlist                                      | The agent runs `~/.envrouter/bin/envrouter-keychain exec <file>`, not the server's command (see [Privacy and security](#-privacy-and-security)). Ask for the helper to be allowed, or unlock the value so the server keeps its own command.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Saving a secret fails in WSL with "couldn't reach the Windows Credential Manager"                                         | Run `envrouter install` so `~/.envrouter/bin/envrouter-keychain.exe` is there, and check that WSL interop is on (`[interop] enabled` isn't `false` in `/etc/wsl.conf`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | The window says it can't read `config.json`                                                                               | It isn't valid JSON, usually a hand edit that stopped halfway. **Open config.json** (or **Reveal**) lets you fix it, and the window reads it again. **Back Up and Start Over…** copies the file to `~/.envrouter/config.json.bak` (`config.json.bak-2`, … if one is already there; earlier backups are never replaced) and starts with no profiles or servers. It offers nothing for a file from a newer EnvRouter or one it can't read at all. Your MCP secrets, shims and agents' config folders stay as they were, and the secrets the backup names stay in the store for as long as the backup is there, so putting it back (`mv config.json.bak config.json`) brings its servers' secrets with it. Agents keep running without a profile meanwhile. |
+| The registry search says it is "limiting requests", or "couldn't reach" registry.modelcontextprotocol.io | "Limiting requests": wait a minute and search again. "Couldn't reach": check the network; EnvRouter doesn't use the system proxy, so a network that only works through one can't search (the catalog's own servers still work). |
 | macOS says EnvRouter can't be opened                                                                                      | The app is signed ad hoc, not notarized. Homebrew's cask clears the quarantine flag that triggers this; for a copy you downloaded or built elsewhere, run `xattr -dr com.apple.quarantine /Applications/EnvRouter.app`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## 🔄 Updating
