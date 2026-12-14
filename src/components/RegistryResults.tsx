@@ -27,6 +27,8 @@ type Answer = { query: string; result: RegistrySearch } | { query: string; error
 
 const isSecretInput = (input: RegistryInput) => input.field !== 'url' && input.secret
 
+const SIGN_IN_LINE = "The registry doesn't say how its servers sign in: choose All or Secret to see them"
+
 /** What an input reads as in the list of values to fill in: a name in mono, an argument by position, or the URL. */
 function inputLabel(input: RegistryInput) {
   switch (input.field) {
@@ -40,13 +42,24 @@ function inputLabel(input: RegistryInput) {
   }
 }
 
+/** The entries EnvRouter can't add: "more" only when some are listed above. */
+function skippedLine(skipped: number, listed: boolean) {
+  const more = listed ? 'more ' : ''
+  return skipped === 1
+    ? `1 ${more}match that EnvRouter can't add: it runs another way, or its entry can't be read.`
+    : `${skipped} ${more}matches that EnvRouter can't add: they run another way, or their entries can't be read.`
+}
+
 export function RegistrySection({
   filter,
+  focusSearch,
   taken,
   library,
   onPick,
 }: {
   filter: CatalogFilter
+  /** Moves focus to the Catalog's search field, which a press here would otherwise leave when it replaces its own button. */
+  focusSearch: () => void
   taken: string[]
   library: Record<string, McpServer>
   onPick: (draft: ServerDraft) => void
@@ -87,22 +100,39 @@ export function RegistrySection({
           .filter((entry) => filter.access !== 'secret' || entry.inputs.some(isSecretInput))
       : []
   const rove = useRoving(shown.map((entry) => entry.registryName))
-  const announced = useDebounced(
-    current && 'result' in current ? `${plural(shown.length, 'server', 'servers')} from the Official MCP Registry` : '',
-    400,
-  )
+  const count = useDebounced(current && 'result' in current ? `${plural(shown.length, 'server', 'servers')} from the Official MCP Registry` : '', 400)
+  // One live region: the count once it has held still, but what the screen says at once for a search, an error or a filter that hides all.
+  const announced = searching
+    ? 'Searching the Official MCP Registry…'
+    : current && 'error' in current
+      ? current.error
+      : current && signIn
+        ? SIGN_IN_LINE
+        : count
   const names = new Set(taken)
 
   return (
     <div className="mt-4">
-      {/* The registry's count, said once its answer has held still, apart from the catalog's own. */}
+      {/* What the registry is doing, apart from the catalog's own count. */}
       <p role="status" className="sr-only">
         {announced}
       </p>
       {asked === 0 ? (
         long ? (
-          <Button kind="plain" className="!mx-0 !px-2" onClick={() => setAsked(1)}>
-            Search the Official MCP Registry for “{query}”
+          <Button
+            kind="plain"
+            className="max-w-full min-w-0"
+            onClick={() => {
+              setAsked(1)
+              focusSearch()
+            }}
+          >
+            {/* One flex item, so the Button's gap doesn't open up inside the quote marks. */}
+            <span className="flex min-w-0">
+              <span className="shrink-0">Search the Official MCP Registry for “</span>
+              <span className="truncate">{query}</span>
+              <span className="shrink-0">”</span>
+            </span>
           </Button>
         ) : (
           <p className="text-small text-ink-2 italic">Type {SHORTEST} or more characters to search the Official MCP Registry too</p>
@@ -129,18 +159,18 @@ export function RegistrySection({
               </p>
               <Button
                 kind="plain"
-                className="!mx-0 !h-[22px]"
                 onClick={() => {
                   // Without the old answer the section shows it's searching again.
                   setAnswer(null)
                   setAsked((n) => n + 1)
+                  focusSearch()
                 }}
               >
                 Try Again
               </Button>
             </div>
           ) : signIn ? (
-            <p className="text-small text-ink-2 italic">The registry doesn't say how its servers sign in: choose All or Secret to see them</p>
+            <p className="text-small text-ink-2 italic">{SIGN_IN_LINE}</p>
           ) : (
             current &&
             'result' in current && (
@@ -165,11 +195,7 @@ export function RegistrySection({
                 )}
                 {current.result.more && <p className="mt-2 text-caption text-ink-2">More servers match; add words to narrow it.</p>}
                 {current.result.skipped > 0 && (
-                  <p className="mt-2 text-caption text-ink-2">
-                    {current.result.skipped === 1
-                      ? "1 more matches that EnvRouter can't add: it runs another way, or its entry can't be read."
-                      : `${current.result.skipped} more match that EnvRouter can't add: they run another way, or their entries can't be read.`}
-                  </p>
+                  <p className="mt-2 text-caption text-ink-2">{skippedLine(current.result.skipped, shown.length > 0)}</p>
                 )}
               </>
             )
@@ -225,8 +251,9 @@ function RegistryRow({
             {added && <span className="ml-auto text-caption text-ink-2">In the library</span>}
           </span>
           {entry.description && <span className="block text-small text-ink-2">{entry.description}</span>}
-          <span className="block truncate font-mono text-caption text-ink-2" title={`${entry.registryName} ${entry.version}`}>
-            {entry.registryName} {entry.version}
+          <span className="flex font-mono text-caption text-ink-2" title={`${entry.registryName} ${entry.version}`}>
+            <span className="min-w-0 truncate">{entry.registryName}</span>
+            <span className="shrink-0">&nbsp;{entry.version}</span>
           </span>
           {values.length > 0 && (
             <span className="mt-0.5 block text-caption text-ink-2">

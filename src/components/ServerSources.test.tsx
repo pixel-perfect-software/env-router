@@ -53,6 +53,8 @@ describe('the Official MCP Registry in the catalog', () => {
     expect(catalog.queryByText(/Data from the Official MCP Registry/)).toBeNull()
 
     await user.click(catalog.getByRole('button', { name: /^Search the Official MCP Registry for/ }))
+    // The button that was pressed is gone, so focus goes back to the field rather than to the page.
+    expect(document.activeElement).toBe(catalog.getByRole('searchbox', { name: 'Search the catalog' }))
     expect(catalog.getByText(/Data from the Official MCP Registry/)).toBeTruthy()
     const results = within(await catalog.findByRole('list', { name: 'Official MCP Registry servers' }))
     await user.click(results.getByRole('button', { name: /Brave Search/ }))
@@ -70,7 +72,9 @@ describe('the Official MCP Registry in the catalog', () => {
     expect(curated).toBeGreaterThan(0)
 
     await user.click(catalog.getByRole('button', { name: /^Search the Official MCP Registry for/ }))
-    expect(await catalog.findByText('The Official MCP Registry is limiting requests from this network. Try again in a minute.')).toBeTruthy()
+    const limited = 'The Official MCP Registry is limiting requests from this network. Try again in a minute.'
+    expect(await catalog.findByText(limited, { selector: 'p:not([role])' })).toBeTruthy()
+    expect(catalog.getAllByRole('status').some((region) => region.textContent === limited)).toBe(true)
     expect(catalog.getAllByRole('button').filter((b) => b.hasAttribute('data-rove'))).toHaveLength(curated)
   })
 })
