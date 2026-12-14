@@ -41,6 +41,7 @@ pub const COMMANDS: &[&str] = &[
     "get_mcp_tools",
     "import_candidates",
     "parse_mcp_json",
+    "search_mcp_registry",
     "uninstall",
 ];
 
@@ -253,6 +254,10 @@ async fn dispatch(home: &Path, command: &str, args: Value, probe: AgentProbe) ->
             let Text { text } = parse(args)?;
             to_value(commands::parse_mcp_json(&text)?)
         }
+        "search_mcp_registry" => {
+            let Query { query } = parse(args)?;
+            to_value(commands::search_mcp_registry(&query).await?)
+        }
         other => Err(Error::Invalid(format!("unknown command {other:?}"))),
     }
 }
@@ -330,6 +335,11 @@ struct Payload {
 #[derive(Deserialize)]
 struct Text {
     text: String,
+}
+
+#[derive(Deserialize)]
+struct Query {
+    query: String,
 }
 
 /// `dry_run` has no default: a call that forgets it must fail, not delete.

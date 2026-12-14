@@ -34,6 +34,7 @@ import type { ConfigState, ImportCandidate, McpServer } from '../lib/types'
 import { useDebounced } from '../lib/useDebounced'
 import { useRoving } from '../lib/useRoving'
 import { LocalIcon, OpenIcon, RemoteIcon, SignInIcon } from './icons'
+import { RegistrySection } from './RegistryResults'
 import { ServerMark } from './ServerMark'
 import { Button, CheckBox, ChevronIcon, CloseIcon, Footer, IconButton, LockIcon, Mark, SearchField, Segmented, StatusTile } from './ui'
 
@@ -74,7 +75,7 @@ function Header({
 }
 
 /** What a transport needs said before it's imported or picked: SSE is deprecated (a warn tile, since text alone is easy to skim), WebSocket reaches one agent. */
-function TransportNote({ transport }: { transport: Transport }) {
+export function TransportNote({ transport }: { transport: Transport }) {
   const note = transportCaveat(transport)
   if (!note) return null
   return (
@@ -164,7 +165,7 @@ export function CatalogView({
           />
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-0.5 pb-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-0.5 pb-5 [scrollbar-gutter:stable]">
         {entries.length === 0 ? (
           <div className="flex items-center gap-2 rounded-[8px] bg-well py-1.5 pr-2 pl-3">
             <p className="min-w-0 flex-1 text-small text-ink-2 italic">No servers match</p>
@@ -217,6 +218,8 @@ export function CatalogView({
             })}
           </ul>
         )}
+        {/* Below the curated entries, on request: what the Official MCP Registry has under the same query. */}
+        <RegistrySection filter={filter} focusSearch={() => search.current?.focus()} taken={taken} library={library} onPick={onPick} />
       </div>
     </section>
   )

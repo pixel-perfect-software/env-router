@@ -559,7 +559,11 @@ Parked.
     docs don't claim the drop; the row suggests `--log-level all` for a server that still goes missing.
 11. **#166: the catalog looks servers up in the official MCP Registry** (v0.1, still preview;
     50,434 entries, so no full snapshot), mapping `registryType` rather than the mostly absent
-    `runtimeHint`.
+    `runtimeHint`. Built in #220: `search_mcp_registry` (`ops::mcp_registry`, over rpc too) and a
+    section under the Catalog's curated list, searched only when the user asks, with the "Data from
+    the Official MCP Registry" attribution. Not verified: the per-IP rate limits (read from the
+    registry's deploy source), PyPI entry points matching their package names, the live run against
+    registry.modelcontextprotocol.io (the build sandbox couldn't reach it), and a Linux desktop and WSL.
 12. **#167: OpenCode** has no variable that moves its logins (`OPENCODE_HOME` is an open request,
     anomalyco/opencode#58214). Decided on 2026-10-26: wait for it and add OpenCode as a full agent
     then, rather than amend PRODUCT.md's rule for an MCP-only one (Parked).
@@ -594,7 +598,8 @@ Parked.
 (add, edit, remove, folders, servers); rpc serves secrets and install and handles requests
 concurrently; the CLI gets a test suite; the window can install the CLI and shows whether a
 secret is really stored; WSL and Windows store edge cases; documented launch paths that bypass
-PATH; export and import of profiles and the server library.
+PATH; export and import of profiles and the server library; `envrouter catalog search <query>`
+(the curated catalog plus the Official MCP Registry, from M4's #166, so the CLI gets both together).
 
 **Done when:** the parity table has no empty cell except `open_in_editor`; CLI tests run in CI;
 a WSL user can set up profiles and servers without hand-editing JSON; a setup exported on one

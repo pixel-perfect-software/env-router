@@ -24,6 +24,9 @@ rmcp = { version = "3.9", default-features = false, features = [
   "transport-streamable-http-client-reqwest",
   "reqwest",
 ] }
+# The Official MCP Registry lookup (`mcp_registry`). rmcp already brings reqwest with these
+# features, so this adds no crate; `system-proxy` stays off, since it would.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 tokio = { version = "1", features = ["io-util", "process", "time", "macros", "rt"] }
 
 [build-dependencies]

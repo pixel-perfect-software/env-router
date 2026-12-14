@@ -27,6 +27,10 @@ Two views under one titlebar switch: Profiles (the Sorting Frame, below) and Ser
 
 The user asked for a design and UI/UX pass ("native support is always our goal but a touch of refinement", CleanMyMac and other modern desktop apps as inspiration) and chose native-current polish over expressive moments. Measured against macOS 27.2: 34pt capsule toolbar items in the 52pt band, the shell status merged into the Shells control, Editors… icon-only, a sliding-thumb view switch, popovers that hang from their button, 12px cards. Working routing is a quiet line on the ground with the map's counts; only states that need attention get a card. First run greets with the mark ("The folder decides") instead of an empty grid, and an empty server library starts from the mark too. Rejected in review: a floating inset inspector (macOS 27 runs inspectors edge to edge) and raised keycaps (shortcuts stay plain text). Both heroes then got illustrations drawn from the mark's own SVG (`src/assets/welcome.svg`, `src/assets/servers-library.svg`), at the user's request, rather than generated art.
 
+## Official MCP Registry in the Catalog (2026-12-13, #166)
+
+Below the curated entries, the Catalog can search the Official MCP Registry, only once the user presses its plain button; the curated layer stays first and keeps its count. Rows reuse the catalog row (ServerMark, label, caption facts, description) and add the registry name and version in mono, so the publisher shows. The section carries the attribution "Data from the Official MCP Registry" and says entries aren't reviewed; nothing in it suggests affiliation (no registry logo, no "official integration"). Operate mode: no new components, tokens or accent.
+
 ## Unresolved
 
 App icon and tray glyph are decided (see the src-tauri-icons brief); the titlebar shows the icon's small cut before the app name. Agents offered: Claude Code and Copilot CLI (src/lib/agents.json); Codex and Gemini CLI are future add-ons. Saving creates missing agent folders inside home. opencode and Aider are excluded because their variables don't separate logins.

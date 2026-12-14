@@ -11,6 +11,7 @@ pub mod legacy_identifier;
 pub mod mcp_clash;
 pub mod mcp_import;
 pub mod mcp_probe;
+pub mod mcp_registry;
 pub mod npm;
 pub mod rpc;
 pub mod shell;
