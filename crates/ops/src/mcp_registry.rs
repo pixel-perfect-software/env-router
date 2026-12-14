@@ -1,7 +1,9 @@
 //! Looks servers up in the Official MCP Registry (registry.modelcontextprotocol.io), for the
 //! Catalog's results below its curated entries. It runs only when the user asks (the window's
 //! Search button, then each paused edit of the query while that view stays open), and never in
-//! the shim, which stays off the network: this is the only outbound HTTP EnvRouter makes itself.
+//! the shim, which stays off the network. It's the one request EnvRouter makes to a service the
+//! user didn't set up: a server check reaches the user's own server, and a version lookup runs
+//! the user's own npm.
 //!
 //! Facts it relies on, checked 2026-12-13 against the live API, its `openapi.yaml` and README:
 //! - The API is frozen at v0.1 (2025-10-24) but the registry is still a preview: "Breaking
@@ -475,6 +477,9 @@ fn map_package(
         .as_deref()
         .map(|url| url.trim_end_matches('/'));
     let version = package.version.as_deref().unwrap_or(server_version);
+    if !is_exact_version(version) {
+        return None;
+    }
     let mut built = Built::default();
     let (command, container) = match runner {
         Runner::Npm => {
@@ -529,6 +534,19 @@ fn map_package(
         },
         built.inputs,
     ))
+}
+
+/// A version that names one release, so the pin holds: not `latest`, a range or a wildcard, and
+/// one word. `v` may lead, as container tags often do.
+fn is_exact_version(version: &str) -> bool {
+    let number = version.strip_prefix('v').unwrap_or(version);
+    number.starts_with(|c: char| c.is_ascii_digit())
+        && version
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+' | '_'))
+        && !number
+            .split(['.', '-', '+'])
+            .any(|part| part.eq_ignore_ascii_case("x"))
 }
 
 /// A container image pinned to the entry's version, unless the identifier already names a tag or
@@ -698,6 +716,11 @@ struct Filled {
     optional_unfilled: bool,
     /// What the first variable that needs a value says about itself.
     needs: Option<String>,
+    /// The value as the user has to type it whole: each variable that needs a value (a secret one
+    /// always) as `<what it is>`, the rest as filled.
+    shape: String,
+    /// The template has text of its own, or a filled plain variable, besides what needs a value.
+    fixed_text: bool,
 }
 
 /// Fills each `{name}` in `template` from its variable's `value`, else its `default`. A
@@ -706,18 +729,20 @@ fn fill(template: &str, variables: &BTreeMap<String, Spec>) -> Filled {
     let mut filled = Filled::default();
     let mut rest = template;
     while let Some(open) = rest.find('{') {
-        filled.text.push_str(&rest[..open]);
+        filled.fixed(&rest[..open]);
         let after = &rest[open + 1..];
         let Some(close) = after.find('}') else {
-            filled.text.push_str(&rest[open..]);
+            filled.fixed(&rest[open..]);
             rest = "";
             break;
         };
         let name = &after[..close];
+        let raw = &rest[open..open + close + 2];
         match variables.get(name) {
             Some(variable) => {
                 filled.secret |= variable.is_secret;
-                match variable.value.as_ref().or(variable.default.as_ref()) {
+                let value = variable.value.as_ref().or(variable.default.as_ref());
+                match value {
                     Some(value) => filled.text.push_str(value),
                     None => {
                         if variable.is_required {
@@ -725,21 +750,38 @@ fn fill(template: &str, variables: &BTreeMap<String, Spec>) -> Filled {
                         } else {
                             filled.optional_unfilled = true;
                         }
-                        filled.text.push_str(&rest[open..open + close + 2]);
+                        filled.text.push_str(raw);
                     }
                 }
-                if variable.is_secret || (variable.value.is_none() && variable.default.is_none()) {
-                    filled.needs.get_or_insert_with(|| {
-                        variable.description.clone().unwrap_or_else(|| name.into())
-                    });
+                match value {
+                    Some(value) if !variable.is_secret => {
+                        filled.shape.push_str(value);
+                        filled.fixed_text = true;
+                    }
+                    _ => {
+                        let what = variable.description.as_deref().unwrap_or(name);
+                        filled.shape.push('<');
+                        filled.shape.push_str(what);
+                        filled.shape.push('>');
+                        filled.needs.get_or_insert_with(|| what.into());
+                    }
                 }
             }
-            None => filled.text.push_str(&rest[open..open + close + 2]),
+            None => filled.fixed(raw),
         }
         rest = &after[close + 1..];
     }
-    filled.text.push_str(rest);
+    filled.fixed(rest);
     filled
+}
+
+impl Filled {
+    /// Text the template holds itself, the same in the value and its shape.
+    fn fixed(&mut self, text: &str) {
+        self.text.push_str(text);
+        self.shape.push_str(text);
+        self.fixed_text |= !text.is_empty();
+    }
 }
 
 /// An input's value, filled.
@@ -788,17 +830,24 @@ fn kept(filled: Filled) -> Kept {
 /// What a row says the user needs to supply: the input's description, else its placeholder or
 /// value hint, else what its variable says, else its name, with any choices after it.
 fn hint_of(spec: &Spec, value_hint: Option<&str>, filled: &Filled, name: &str) -> String {
-    let base = [
-        spec.description.as_deref(),
-        spec.placeholder.as_deref(),
-        value_hint,
-        filled.needs.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    .map(str::trim)
-    .find(|text| !text.is_empty())
-    .unwrap_or(name);
+    // A secret is stored whole, so one with text of its own around what needs typing
+    // (`Bearer {token}`) hints the whole value: the token alone would lose the `Bearer `.
+    let shape = (filled.secret && filled.fixed_text && filled.needs.is_some())
+        .then_some(filled.shape.as_str());
+    let base = shape
+        .or_else(|| {
+            [
+                spec.description.as_deref(),
+                spec.placeholder.as_deref(),
+                value_hint,
+                filled.needs.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .find(|text| !text.is_empty())
+        })
+        .unwrap_or(name);
     if spec.choices.is_empty() {
         clip(base.into())
     } else {
@@ -950,7 +999,7 @@ mod tests {
     }
 
     #[test]
-    fn a_secret_in_any_other_argument_empties_that_argument() {
+    fn a_secret_in_any_other_argument_empties_it_and_hints_the_whole_value() {
         let server = entry(&json!({
             "name": "io.github.x/tool", "version": "1.0.0",
             "packages": [{
@@ -967,7 +1016,7 @@ mod tests {
             server.inputs,
             [Input::Arg {
                 index: 3,
-                hint: "The API key".into(),
+                hint: "key-<The API key>".into(),
                 secret: true
             }]
         );
@@ -1029,6 +1078,7 @@ mod tests {
                 item("a/serves", "active", json!({ "packages": [{ "registryType": "npm", "identifier": "x", "version": "1", "transport": { "type": "streamable-http", "url": "http://localhost:3000" } }] })),
                 item("a/secret-url", "active", json!({ "remotes": [{ "type": "streamable-http", "url": "https://x.example.com/{key}", "variables": { "key": { "isSecret": true, "isRequired": true } } }] })),
                 { "server": { "name": "a/no-version" } },
+                item("a/floating", "active", json!({ "packages": [{ "registryType": "npm", "identifier": "x", "version": "latest", "transport": { "type": "stdio" } }] })),
             ],
             "metadata": { "nextCursor": "a/old:1.0.0", "count": 7 },
         });
@@ -1043,7 +1093,7 @@ mod tests {
             page.entries[1].status_message.as_deref(),
             Some("Use the new one")
         );
-        assert_eq!(page.skipped, 4);
+        assert_eq!(page.skipped, 5);
         assert!(page.more);
     }
 

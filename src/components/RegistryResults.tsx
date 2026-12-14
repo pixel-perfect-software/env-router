@@ -127,7 +127,15 @@ export function RegistrySection({
                 </span>
                 {current.error}
               </p>
-              <Button kind="plain" className="!mx-0 !h-[22px]" onClick={() => setAsked((n) => n + 1)}>
+              <Button
+                kind="plain"
+                className="!mx-0 !h-[22px]"
+                onClick={() => {
+                  // Without the old answer the section shows it's searching again.
+                  setAnswer(null)
+                  setAsked((n) => n + 1)
+                }}
+              >
                 Try Again
               </Button>
             </div>
