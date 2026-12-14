@@ -24,6 +24,10 @@ pub enum Error {
     /// words its own message, naming itself.
     #[error("{0}")]
     SecretStore(String),
+    /// A request to a remote service (the Official MCP Registry) failed or timed out. The
+    /// message is shown as is.
+    #[error("{0}")]
+    Network(String),
 }
 
 /// What a caller may need to tell apart in a failure without reading its message, which is
@@ -55,6 +59,7 @@ impl Error {
             Self::Invalid(message) => Self::Invalid(message.clone()),
             Self::Command(message) => Self::Command(message.clone()),
             Self::SecretStore(message) => Self::SecretStore(message.clone()),
+            Self::Network(message) => Self::Network(message.clone()),
         }
     }
 

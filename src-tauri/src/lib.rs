@@ -23,7 +23,7 @@ use envrouter_ops::commands::{self, ConfigFault, Located, Place, SaveOutcome, Se
 use envrouter_ops::editors::{Editor, EditorStatus};
 use envrouter_ops::shell::{self, FolderCheck, Preview, Shell, ShellStatus};
 use envrouter_ops::uninstall::{Caller, UninstallReport};
-use envrouter_ops::{last_folder, legacy_identifier, mcp_import, mcp_probe, shims};
+use envrouter_ops::{last_folder, legacy_identifier, mcp_import, mcp_probe, mcp_registry, shims};
 
 // Each command is a wrapper over `envrouter_ops::commands`, which the CLI's `rpc` mode calls by
 // the same names. Only the window's own concerns live here: the tray and the async runtime.
@@ -345,6 +345,13 @@ fn parse_mcp_json(text: &str) -> Result<mcp_import::Pasted> {
     commands::parse_mcp_json(text)
 }
 
+/// Runs only when the user asks: it sends the query to the Official MCP Registry. Takes no home
+/// folder, like `parse_mcp_json`, since it reads and writes nothing local.
+#[tauri::command]
+async fn search_mcp_registry(query: String) -> Result<mcp_registry::RegistrySearch> {
+    commands::search_mcp_registry(&query).await
+}
+
 #[tauri::command]
 async fn open_in_editor(app: AppHandle, path: String) -> Result<()> {
     let home = home(&app)?;
@@ -488,6 +495,7 @@ window_commands![
     get_mcp_tools,
     import_candidates,
     parse_mcp_json,
+    search_mcp_registry,
     uninstall,
 ];
 

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::editors::{self, Editor, EditorStatus};
 use crate::shell::{self, FolderCheck, Preview, Shell, ShellStatus};
 use crate::uninstall::{self, AppData, Caller, UninstallReport};
-use crate::{checked_once, installed, mcp_clash, mcp_import, mcp_probe, npm, shims};
+use crate::{checked_once, installed, mcp_clash, mcp_import, mcp_probe, mcp_registry, npm, shims};
 
 pub fn get_config(home: &Path) -> Result<ConfigState> {
     config::load_or_init(&paths::root(home))
@@ -743,6 +743,12 @@ pub fn import_candidates(home: &Path, payload: &ConfigState) -> Vec<mcp_import::
 /// MCP servers in text the user pasted, such as a README's snippet.
 pub fn parse_mcp_json(text: &str) -> Result<mcp_import::Pasted> {
     mcp_import::parse_pasted(text).map_err(Error::Invalid)
+}
+
+/// Looks `query` up in the Official MCP Registry. Runs only when the user asks: it sends the
+/// query to registry.modelcontextprotocol.io, and reads and writes nothing local.
+pub async fn search_mcp_registry(query: &str) -> Result<mcp_registry::RegistrySearch> {
+    mcp_registry::search(query).await
 }
 
 /// Opens a file in the user's default text editor, e.g. the startup file that defines an alias
