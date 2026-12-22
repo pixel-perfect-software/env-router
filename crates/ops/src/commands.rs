@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use envrouter_core::config::{self, ConfigState, IdeHook, McpServer};
 use envrouter_core::platform::{self, Platform, XdgHomes};
 use envrouter_core::watcher::Watcher;
-use envrouter_core::{agents, mcp, paths, Error, ErrorKind, Result};
+use envrouter_core::{agents, mcp, paths, Error, ErrorKind, Result, SHIM_VARS};
 use serde::{Deserialize, Serialize};
 
 use crate::editors::{self, Editor, EditorStatus};
@@ -666,7 +666,21 @@ pub(crate) fn uninstall_with(
 /// transport ([`mcp_clash`]) that the shim adds, which the shim can't see; the agent won't
 /// start with them, so such a check isn't done.
 pub fn check_folder(home: &Path, shell: Shell, folder: &Path, tool: &str) -> Result<FolderCheck> {
-    let mut check = shell::check_folder(shell, home, folder, tool, &agents::login_overrides(tool))?;
+    // The saved config is what the shim routes from. One that can't be read has no rules of its
+    // own to pass on and no clashes to report: the check still answers what it was asked.
+    let config = config::load(&paths::root(home)).ok().flatten();
+    let mut passed: Vec<String> = SHIM_VARS.map(str::to_string).to_vec();
+    // With the registry's rules filled in, as `apply` renders them on a machine with no window.
+    if let Some(mcp) = config
+        .clone()
+        .map(agents::with_agents)
+        .and_then(|mut config| config.agents.remove(tool))
+        .and_then(|agent| agent.mcp)
+    {
+        passed.extend(mcp.skip_if_set);
+    }
+    let login_vars = agents::login_overrides(tool);
+    let mut check = shell::check_folder(shell, home, folder, tool, &passed, &login_vars)?;
     if let FolderCheck::Routed {
         profile_id: Some(id),
         value,
@@ -675,11 +689,9 @@ pub fn check_folder(home: &Path, shell: Shell, folder: &Path, tool: &str) -> Res
         ..
     } = &mut check
     {
-        // The saved config is what the shim routed from. One that can't be read now has no
-        // clashes to report: the check already answered what it was asked.
-        if let Ok(Some(config)) = config::load(&paths::root(home)) {
+        if let Some(config) = &config {
             *mcp_clashes =
-                mcp_clash::in_folder(&config, home, folder, tool, id, value.as_deref(), mcp);
+                mcp_clash::in_folder(config, home, folder, tool, id, value.as_deref(), mcp);
         }
     }
     note_if_routed(home, &check);
@@ -1780,6 +1792,7 @@ mod tests {
             value: None,
             mcp: Vec::new(),
             mcp_managed_by: None,
+            mcp_set_by: None,
             mcp_clashes,
             login_overrides: Vec::new(),
             via_alias: None,

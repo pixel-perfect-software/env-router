@@ -1477,6 +1477,7 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
           value: null,
           mcp: [],
           mcpManagedBy: null,
+          mcpSetBy: null,
           mcpClashes: [],
           loginOverrides: [],
           viaAlias: null,
@@ -1499,6 +1500,7 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
         envVar: settings ? settings.envVar : null,
         value: settings ? expandHome(settings.path.trim()) : null,
         mcp,
+        mcpSetBy: null,
         mcpManagedBy:
           forcedCheck === 'managed'
             ? macos

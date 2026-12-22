@@ -1,8 +1,9 @@
 //! Finds MCP servers the user's agents already define, so the library can import them. It reads
 //! each agent's own files where its descriptor says they are (its config folder, by default and
 //! as each profile sets it, and the project files in each trigger folder), and never writes them.
-//! Claude and Copilot keep theirs in JSON and Codex in TOML (`mcp_servers`), which is why `toml` is
-//! a dependency here and nowhere near the shim. It also reads servers from JSON or TOML pasted into
+//! Claude, Copilot and Qwen keep theirs in JSON and Codex in TOML (`mcp_servers`), which is why
+//! `toml` is a dependency here and nowhere near the shim. Claude and Qwen both read `.mcp.json` but
+//! disagree on a `url` with no `type`, so such an entry can show as two candidates. It also reads servers from JSON or TOML pasted into
 //! the window, such as a README's snippet.
 
 use std::collections::BTreeMap;
@@ -127,7 +128,7 @@ pub fn parse_pasted(text: &str) -> std::result::Result<Pasted, String> {
 
 fn pasted_json(json: &Value) -> std::result::Result<Pasted, String> {
     if is_entry(json) {
-        let server = parse_entry(json).ok_or(LONE_SERVER_UNUSABLE)?;
+        let server = parse_entry(json, UntypedUrl::Http).ok_or(LONE_SERVER_UNUSABLE)?;
         return Ok(lone(server));
     }
     let table = [
@@ -142,7 +143,7 @@ fn pasted_json(json: &Value) -> std::result::Result<Pasted, String> {
     pasted_of(
         table
             .iter()
-            .map(|(name, entry)| (name.clone(), parse_entry(entry))),
+            .map(|(name, entry)| (name.clone(), parse_entry(entry, UntypedUrl::Http))),
     )
 }
 
@@ -221,7 +222,9 @@ fn looks_like_toml(text: &str) -> bool {
 }
 
 fn is_entry(value: &Value) -> bool {
-    value.get("command").is_some() || value.get("url").is_some()
+    ["command", "url", "httpUrl"]
+        .iter()
+        .any(|key| value.get(key).is_some())
 }
 
 /// Named servers with no `mcpServers` around them, as Copilot reads `.mcp.json`. Every value
@@ -230,8 +233,8 @@ fn is_bare_table(map: &serde_json::Map<String, Value>) -> bool {
     !map.is_empty() && map.values().all(is_entry)
 }
 
-/// The servers in one file, read in its agent's format: JSON for Claude and Copilot, TOML for
-/// Codex. A file that's missing, unreadable or unparsable has none.
+/// The servers in one file, read in its agent's format: JSON for Claude, Copilot and Qwen, TOML
+/// for Codex. A file that's missing, unreadable or unparsable has none.
 fn read_servers(path: &Path, dialect: McpDialect) -> Vec<(String, McpServer)> {
     let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
@@ -261,11 +264,16 @@ fn json_servers(text: &str, dialect: McpDialect) -> Vec<(String, McpServer)> {
             tables.extend(projects.values().map(|project| &project["mcpServers"]));
         }
     }
+    let untyped_url = if dialect == McpDialect::Qwen {
+        UntypedUrl::Sse
+    } else {
+        UntypedUrl::Http
+    };
     tables
         .into_iter()
         .filter_map(Value::as_object)
         .flat_map(|table| table.iter())
-        .filter_map(|(name, entry)| Some((name.clone(), parse_entry(entry)?)))
+        .filter_map(|(name, entry)| Some((name.clone(), parse_entry(entry, untyped_url)?)))
         .collect()
 }
 
@@ -283,9 +291,19 @@ fn toml_servers(text: &str) -> Vec<(String, McpServer)> {
         .collect()
 }
 
-/// One `mcpServers` entry in the shape Claude and Copilot share. Anything EnvRouter can't
-/// represent is skipped rather than imported half right.
-fn parse_entry(entry: &Value) -> Option<McpServer> {
+/// What a `url` with no `type` is: Streamable HTTP to Claude, Copilot and a pasted snippet, SSE to
+/// Qwen Code, which names a Streamable HTTP server's address `httpUrl`.
+#[derive(Clone, Copy, PartialEq)]
+enum UntypedUrl {
+    Http,
+    Sse,
+}
+
+/// One `mcpServers` entry in the shape Claude, Copilot and Qwen share. Anything EnvRouter can't
+/// represent is skipped rather than imported half right: how the server signs in, where it runs
+/// (`cwd`), and Qwen's `authProviderType` and `tcp`. Its tool filters, `trust` and `timeout`
+/// aren't carried.
+fn parse_entry(entry: &Value, untyped_url: UntypedUrl) -> Option<McpServer> {
     // READMEs write `"--port", 3000` and `"DEBUG": true`; agents pass them on as text.
     let text = |value: &Value| match value {
         Value::String(text) => Some(text.clone()),
@@ -303,8 +321,19 @@ fn parse_entry(entry: &Value) -> Option<McpServer> {
             _ => None,
         }
     };
+    if ["cwd", "authProviderType", "tcp"]
+        .iter()
+        .any(|key| !entry[key].is_null())
+    {
+        return None;
+    }
     let kind = entry["type"].as_str();
-    if let Some(command) = entry["command"].as_str() {
+    // Qwen Code takes `httpUrl` ahead of `url` and `command`. No other agent uses the key, so
+    // elsewhere it counts only on its own, as in a pasted snippet.
+    let http_url = entry["httpUrl"].as_str().filter(|_| {
+        untyped_url == UntypedUrl::Sse || (entry["url"].is_null() && entry["command"].is_null())
+    });
+    if let (Some(command), None) = (entry["command"].as_str(), http_url) {
         if !matches!(kind, None | Some("stdio" | "local")) {
             return None;
         }
@@ -322,7 +351,7 @@ fn parse_entry(entry: &Value) -> Option<McpServer> {
             env: strings(&entry["env"])?,
         });
     }
-    let url = entry["url"].as_str()?.to_string();
+    let url = http_url.or_else(|| entry["url"].as_str())?.to_string();
     // A pre-registered OAuth client (Claude's `oauth`, Copilot's `oauthClientId` and the like) or
     // a headers helper is how the server signs in; without it the import couldn't connect.
     let signs_in_itself = entry.as_object()?.iter().any(|(key, value)| {
@@ -333,9 +362,12 @@ fn parse_entry(entry: &Value) -> Option<McpServer> {
     }
     let headers = strings(&entry["headers"])?;
     match kind {
+        None if http_url.is_none() && untyped_url == UntypedUrl::Sse => {
+            Some(McpServer::Sse { url, headers })
+        }
         Some("http" | "streamable-http") | None => Some(McpServer::Http { url, headers }),
-        Some("sse") => Some(McpServer::Sse { url, headers }),
-        Some("ws") => Some(McpServer::Ws { url, headers }),
+        Some("sse") if http_url.is_none() => Some(McpServer::Sse { url, headers }),
+        Some("ws") if http_url.is_none() => Some(McpServer::Ws { url, headers }),
         _ => None,
     }
 }
@@ -500,6 +532,9 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(ws.servers[0].server, McpServer::Ws { .. }));
+        // Qwen Code's Streamable HTTP, as its READMEs write it.
+        let qwen = parse_pasted(r#"{"mcpServers":{"q":{"httpUrl":"https://q/mcp"}}}"#).unwrap();
+        assert!(matches!(qwen.servers[0].server, McpServer::Http { .. }));
     }
 
     #[test]
@@ -718,15 +753,67 @@ mod tests {
     }
 
     #[test]
+    fn reads_qwen_servers_with_their_own_transports() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".qwen")).unwrap();
+        fs::write(
+            dir.path().join(".qwen/settings.json"),
+            r#"{ "mcpServers": {
+                "streamable": { "httpUrl": "https://h/mcp", "trust": true },
+                "untyped": { "url": "https://s/sse" },
+                "typed": { "type": "http", "url": "https://t/mcp" },
+                "elsewhere": { "command": "npx", "cwd": "/p" },
+                "google": { "httpUrl": "https://g/mcp", "authProviderType": "google_credentials" }
+            } }"#,
+        )
+        .unwrap();
+        let mut qwen = claude();
+        qwen.mcp.as_mut().unwrap().dialect = McpDialect::Qwen;
+        qwen.mcp_files = Some(McpFiles {
+            user_file: "settings.json".into(),
+            default_dir: "~/.qwen".into(),
+            project_files: Vec::new(),
+        });
+        let config = ConfigState {
+            agents: BTreeMap::from([("qwen".into(), qwen)]),
+            ..Default::default()
+        };
+        let found: Vec<(String, McpServer)> = candidates(&config, dir.path())
+            .into_iter()
+            .map(|c| (c.name, c.server))
+            .collect();
+        let headers = BTreeMap::new;
+        let http = |url: &str| McpServer::Http {
+            url: url.into(),
+            headers: headers(),
+        };
+        let sse = McpServer::Sse {
+            url: "https://s/sse".into(),
+            headers: headers(),
+        };
+        assert_eq!(
+            found,
+            [
+                ("streamable".into(), http("https://h/mcp")),
+                ("typed".into(), http("https://t/mcp")),
+                ("untyped".into(), sse),
+            ]
+        );
+    }
+
+    #[test]
     fn reads_copilot_local_servers_and_skips_entries_it_cannot_represent() {
         let entry: Value =
             serde_json::from_str(r#"{ "type": "local", "command": "npx", "tools": ["*"] }"#)
                 .unwrap();
-        assert!(matches!(parse_entry(&entry), Some(McpServer::Stdio { .. })));
+        assert!(matches!(
+            parse_entry(&entry, UntypedUrl::Http),
+            Some(McpServer::Stdio { .. })
+        ));
         let bad: Value =
             serde_json::from_str(r#"{ "command": "npx", "env": { "N": { "nested": 1 } } }"#)
                 .unwrap();
-        assert_eq!(parse_entry(&bad), None);
+        assert_eq!(parse_entry(&bad, UntypedUrl::Http), None);
     }
 
     fn codex_config() -> ConfigState {
