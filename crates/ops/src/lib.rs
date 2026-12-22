@@ -4,6 +4,7 @@
 
 pub mod checked_once;
 pub mod commands;
+pub mod config_folder;
 pub mod editors;
 pub mod installed;
 pub mod last_folder;

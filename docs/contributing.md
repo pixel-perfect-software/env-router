@@ -195,8 +195,8 @@ crates/keychain/   MCP secrets in the platform's store (src/store/), and the env
                    helper the shim runs and agents start command servers through (src/launch.rs).
 src-tauri/         The desktop app (Tauri 2): command wrappers, the menu bar, the window.
 src/               The window: React, TypeScript, Tailwind CSS 4.
-src/lib/agents.json  The agent registry: each agent's variable, MCP dialect and editor hook,
-                   read by the window (src/lib/tools.ts) and the CLI (crates/core/src/agents.rs).
+src/lib/agents.json  The agent registry: each agent's variable, MCP dialect, editor hook and
+                   config folder contents, read by the window (src/lib/tools.ts) and the CLI (crates/core/src/agents.rs).
 packaging/         The Homebrew cask and formula templates.
 dev/containers/    The Linux and Windows check containers (the browser mock is in src/dev/).
 ```
@@ -219,7 +219,7 @@ command. A new window command goes in `crates/ops/src/commands.rs`, gets a Tauri
 - **Compare canonical paths,** never `$PWD` text.
 - **Agents are data.** Nothing in Rust branches on an agent's name. Adding an agent is one entry
   in `src/lib/agents.json`, after checking that its variable relocates logins too, not only
-  settings.
+  settings, and describing what its config folder holds.
 - **Config changes are versioned.** Any change to the shape of `config.json` bumps
   `CONFIG_VERSION` in `crates/core/src/config.rs` and migrates older versions in `config::load`.
 - **Wire types live in `src/lib/types.ts`,** and Rust tests pin the JSON (and the rpc envelope),

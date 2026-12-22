@@ -11,6 +11,7 @@ env-router/
 │   │   ├── src/resolve.rs     # folder → active profile → env var (canonical-path matching)
 │   │   ├── src/mcp.rs         # renders per-profile MCP files + launch manifests (a stdio server with a secret as an `exec` entry for the helper, with a `stdio/<name>.json` spec; Codex's dialect is an inline TOML `--config` argument per server and writes no `servers/` file); `StdioSpec`, what the shim injects
 │   │   ├── src/agents.rs      # the agent registry (src/lib/agents.json, include_str!) and with_agents, so the CLI fills config.agents
+│   │   ├── src/config_folder.rs # what an agent's config folder holds, as agents.json describes it: the types and the credential check
 │   │   ├── src/secrets.rs     # `read_through`: `envrouter-keychain read` as a child with a deadline, for the shim and the launcher (std only; no store library)
 │   │   ├── src/platform.rs    # what differs per system: terminal login shells, new-terminal PATH, config dirs, opener
 │   │   ├── src/programs.rs    # finding the real program behind a command (the shim's search, shared with the window's installed check)
@@ -20,6 +21,7 @@ env-router/
 │   ├── ops/                   # the backend with no UI, for the app and the CLI
 │   │   ├── src/commands.rs    # the body of every window command (below)
 │   │   ├── src/rpc.rs         # those commands by name as JSON lines: `envrouter rpc`
+│   │   ├── src/config_folder.rs # finds the items of one kind in a config folder (names and file types only, no contents)
 │   │   ├── src/shell.rs       # startup-file blocks for zsh/bash/fish, check_folder, preview, login_path
 │   │   ├── src/installed.rs   # which agents a new terminal has nothing to run for and no editor carries (SetupStatus.missingAgents): the login shell's PATH, aliases and functions, kept 3 minutes
 │   │   ├── src/last_folder.rs # the folder the window last checked, for the menu bar's Check Last Folder
@@ -61,7 +63,7 @@ env-router/
 │   │                          # ProfileInspector (slide-in editor), Servers (the MCP Servers view: list beside editor), ServerEditor (with ServerFields and ServerVersion), ServerSources (Catalog and Import), ServerMark (server logos), Welcome (first run),
 │   │                          # Docket (check result), ui (controls, status), icons (Lucide and agent marks); each *.test.tsx beside Frame, Docket, Servers, ServerTools, ServerSources, ServerFields, ProfileInspector and Popovers drives the window
 │   │                          # through that part against the mock, and ../dev/windowTest.tsx holds what they share
-│   ├── lib/                   # api.ts (typed commands), types.ts (wire types), agents.json (the agent registry: variables, MCP descriptors, editor hooks, logo marks; also read by crates/core/src/agents.rs), transports.json (which dialect takes which transport, pinned to `McpDialect::takes` by a Rust test), tools.ts (KNOWN_TOOLS from it, withAgents), platform.ts (usePlatform: shortcuts, store name),
+│   ├── lib/                   # api.ts (typed commands), types.ts (wire types), agents.json (the agent registry: variables, MCP descriptors, editor hooks, what each config folder holds, logo marks; also read by crates/core/src/agents.rs), transports.json (which dialect takes which transport, pinned to `McpDialect::takes` by a Rust test), tools.ts (KNOWN_TOOLS from it, withAgents), platform.ts (usePlatform: shortcuts, store name),
 │   │                          # mcp.ts (server drafts, rename/remove, secret locking), mcpCatalog.ts (well-known servers), serverLogo.ts (logo matching),
 │   │                          # verdict.ts (check wording, tested in verdict.test.ts), health.ts (the health line and the one-accent rule, tested in health.test.ts), paths.ts, text.ts (plural, listOf), confirm.ts,
 │   │                          # lastView.ts (the view the window opens on), hooks the window composes: useConfigStore.ts (load, save and its merge loop), useFolderCheck.ts, useShortcuts.ts, useFolderDrop.ts
