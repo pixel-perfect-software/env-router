@@ -34,6 +34,59 @@
       "skipIfSet": []
     },
     "mcpFiles": { "userFile": ".claude.json", "defaultDir": "~", "projectFiles": [".mcp.json"] },
+    "config": {
+      "instructions": { "files": ["CLAUDE.md"], "read": "first", "importHops": 4, "links": "followed" },
+      "kinds": [
+        {
+          "kind": "rules",
+          "dir": "rules",
+          "item": { "file": ".md" },
+          "nested": true,
+          "name": { "path": "/" },
+          "required": [],
+          "links": { "folder": "followed", "item": "followed" }
+        },
+        {
+          "kind": "skills",
+          "dir": "skills",
+          "item": { "folder": "SKILL.md" },
+          "nested": false,
+          "name": "field",
+          "required": [],
+          "links": { "folder": "unchecked", "item": "followed" },
+          "managed": ["synced"]
+        },
+        {
+          "kind": "commands",
+          "dir": "commands",
+          "item": { "file": ".md" },
+          "nested": true,
+          "name": { "path": ":" },
+          "required": [],
+          "links": { "folder": "unchecked", "item": "unchecked" }
+        },
+        {
+          "kind": "agents",
+          "dir": "agents",
+          "item": { "file": ".md" },
+          "nested": true,
+          "name": "field",
+          "required": ["name", "description"],
+          "links": { "folder": "unchecked", "item": "unchecked" }
+        },
+        {
+          "kind": "outputStyles",
+          "dir": "output-styles",
+          "item": { "file": ".md" },
+          "nested": false,
+          "name": "field",
+          "required": [],
+          "links": { "folder": "unchecked", "item": "unchecked" }
+        }
+      ],
+      "mixed": ["settings.json"],
+      "credentials": [".claude.json", ".credentials.json", ".credentials.json.sealed", ".device-keys.json", "backups"]
+    },
     "ide": {
       "setting": "claudeCode.claudeProcessWrapper",
       "extension": "anthropic.claude-code",
@@ -59,7 +112,41 @@
       "skipIfPresent": [],
       "skipIfSet": []
     },
-    "mcpFiles": { "userFile": "mcp-config.json", "defaultDir": "~/.copilot", "projectFiles": [".mcp.json", ".github/mcp.json"] }
+    "mcpFiles": { "userFile": "mcp-config.json", "defaultDir": "~/.copilot", "projectFiles": [".mcp.json", ".github/mcp.json"] },
+    "config": {
+      "instructions": { "files": ["copilot-instructions.md"], "read": "first", "importHops": 0, "links": "unchecked" },
+      "kinds": [
+        {
+          "kind": "rules",
+          "dir": "instructions",
+          "item": { "file": ".instructions.md" },
+          "nested": true,
+          "name": { "path": "/" },
+          "required": [],
+          "links": { "folder": "unchecked", "item": "unchecked" }
+        },
+        {
+          "kind": "skills",
+          "dir": "skills",
+          "item": { "folder": "SKILL.md" },
+          "nested": false,
+          "name": "field",
+          "required": [],
+          "links": { "folder": "unchecked", "item": "followed" }
+        },
+        {
+          "kind": "agents",
+          "dir": "agents",
+          "item": { "file": ".agent.md" },
+          "nested": true,
+          "name": { "path": "--" },
+          "required": ["description"],
+          "links": { "folder": "unchecked", "item": "unchecked" }
+        }
+      ],
+      "mixed": ["settings.json"],
+      "credentials": ["config.json", "providers.json", "mcp-oauth-config", "mcp-secrets"]
+    }
   },
   {
     "command": "codex",
@@ -101,6 +188,32 @@
       "skipIfSet": []
     },
     "mcpFiles": { "userFile": "config.toml", "defaultDir": "~/.codex", "projectFiles": [".codex/config.toml"] },
+    "config": {
+      "instructions": { "files": ["AGENTS.override.md", "AGENTS.md"], "read": "first", "importHops": 0, "links": "followed" },
+      "kinds": [
+        {
+          "kind": "skills",
+          "dir": "skills",
+          "item": { "folder": "SKILL.md" },
+          "nested": true,
+          "name": "field",
+          "required": ["description"],
+          "links": { "folder": "followed", "item": "followed" },
+          "alsoIn": ["~/.agents/skills"]
+        },
+        {
+          "kind": "agents",
+          "dir": "agents",
+          "item": { "file": ".toml" },
+          "nested": true,
+          "name": "field",
+          "required": ["name", "description", "developer_instructions"],
+          "links": { "folder": "followed", "item": "followed" }
+        }
+      ],
+      "mixed": ["config.toml"],
+      "credentials": ["auth.json", ".credentials.json", "secrets", ".env", "proxy", ".sandbox-secrets", "environments.toml"]
+    },
     "note": "MCP sign-ins and ~/.agents/skills are shared by every profile, a standalone install updates into the folder of the profile it runs in, and in a folder with MCP servers Codex runs without its shared background server."
   },
   {
@@ -122,6 +235,67 @@
       "skipIfSet": ["QWEN_CODE_SYSTEM_DEFAULTS_PATH", "QWEN_CODE_SYSTEM_SETTINGS_PATH"]
     },
     "mcpFiles": { "userFile": "settings.json", "defaultDir": "~/.qwen", "projectFiles": [".qwen/settings.json"] },
+    "config": {
+      "instructions": { "files": ["QWEN.md", "AGENTS.md"], "read": "all", "importHops": 0, "links": "followed" },
+      "kinds": [
+        {
+          "kind": "rules",
+          "dir": "rules",
+          "item": { "file": ".md" },
+          "nested": true,
+          "name": { "path": "/" },
+          "required": [],
+          "links": { "folder": "followed", "item": "ignored" }
+        },
+        {
+          "kind": "skills",
+          "dir": "skills",
+          "item": { "folder": "SKILL.md" },
+          "nested": false,
+          "name": "field",
+          "required": ["name", "description"],
+          "links": { "folder": "followed", "item": "followed" },
+          "alsoIn": ["~/.agents/skills"]
+        },
+        {
+          "kind": "commands",
+          "dir": "commands",
+          "item": { "file": ".md" },
+          "nested": true,
+          "name": { "path": ":" },
+          "required": [],
+          "links": { "folder": "followed", "item": "followed" }
+        },
+        {
+          "kind": "agents",
+          "dir": "agents",
+          "item": { "file": ".md" },
+          "nested": false,
+          "name": "field",
+          "required": ["name", "description"],
+          "links": { "folder": "followed", "item": "followed" }
+        },
+        {
+          "kind": "outputStyles",
+          "dir": "output-styles",
+          "item": { "file": ".md" },
+          "nested": false,
+          "name": "field",
+          "required": [],
+          "links": { "folder": "followed", "item": "followed" }
+        }
+      ],
+      "mixed": ["settings.json"],
+      "credentials": [
+        "oauth_creds.json",
+        "subscription_credentials.json",
+        "google_accounts.json",
+        "mcp-oauth-tokens.json",
+        "mcp-oauth-tokens-v2.json",
+        "extension-secrets-v1.json",
+        ".env"
+      ]
+    },
     "note": "A provider key set in your shell, ~/.qwen/.env or ~/.env is used ahead of the one saved in this folder's settings; updates install into the folder of the profile they run in; and with tools.executionSandbox on, Qwen won't start in a folder with MCP servers."
   }
 ]

@@ -2,6 +2,7 @@
 
 pub mod agents;
 pub mod config;
+pub mod config_folder;
 mod error;
 pub mod mcp;
 pub mod paths;

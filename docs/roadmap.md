@@ -748,10 +748,10 @@ against a local fake model endpoint with no login.
 logins and state stay apart, start a new folder from an existing one, and compare two profiles.
 **Size:** large.
 
-**Scope:** the registry describes each agent's config kinds (instructions, skills, commands,
-agents, Claude's rules and output styles) and what EnvRouter never touches (credentials, state,
-mixed files such as `.claude.json`, `config.toml`, Copilot's `config.json`, `plugins/`); a
-read-only listing of a profile's contents in the window and the CLI, read from frontmatter and
+**Scope:** the registry describes each agent's config kinds (instructions, rules, skills, commands,
+agents and output styles), what EnvRouter never opens (credentials such as `.claude.json` and
+Copilot's `config.json`) and the mixed files it may read but never writes (`settings.json`,
+`config.toml`), and it leaves everything unlisted alone (state, `plugins/`); a read-only listing of a profile's contents in the window and the CLI, read from frontmatter and
 TOML without running an agent; sharing through EnvRouter-managed links, item by item inside real
 folders, and Claude's `CLAUDE.md` through an `@path` import; seeding that copies only the
 user-written kinds; a comparison of two profiles kind by kind; uninstall removes EnvRouter's links
@@ -766,10 +766,13 @@ each difference.
 Why: a profile's config folder starts without the global instructions, commands and skills the
 default folder had (Claude ignores `~/.claude` once `CLAUDE_CONFIG_DIR` points elsewhere, and
 Copilot reads `~/.agents/skills` only under its default `COPILOT_HOME`), so users copy them by
-hand and the copies drift. All three agents follow links, both to a whole kind folder and to
-single items, but each writes into its own folders (Codex's `skills/.system/` on every start,
-Claude's `skills/synced/`, Copilot's `skill add`), so sharing links items one by one inside real
-folders, never a whole `skills/`.
+hand and the copies drift. Claude, Copilot and Codex followed links in the October runs, both to a
+whole kind folder and to single items, but the descriptor marks what a document or source confirms
+per kind, and it isn't everything: Codex skips a linked `SKILL.md` (link the skill's folder), and
+Qwen skips linked rules, so those can't be shared this way. Each agent also writes into its own
+folders (Codex's `skills/.system/` when it's missing or out of date, Claude's `skills/synced/`,
+Copilot's `skill add`), so sharing links items one by one inside real folders, never a whole
+`skills/`.
 
 ### Issues
 
@@ -777,6 +780,10 @@ folders, never a whole `skills/`.
    per agent in `agents.json`: each kind's path, item pattern, naming rule (Claude's commands are
    named by path with `/` as `:`, Copilot's agents with `/` as `--`), whether it's shared only item
    by item, and the paths EnvRouter never reads or writes. Rust reads kinds, not agents.
+   **Built in #228:** Claude, Copilot, Codex and Qwen each have one, registry-only (no config version), and
+   `ops::config_folder` finds the items by it; nothing in the window or the CLI uses it yet. No
+   agent was run: Claude and Copilot rest on their docs, Codex and Qwen on source, and most of
+   Claude's and Copilot's link behaviour is marked `unchecked` for #178 to confirm.
 2. **#177: a profile's instructions, commands, skills and agents can't be seen.** A read-only
    listing in the inspector and the CLI, flagging a Claude agent file Claude would skip, links
    with their targets, claude.ai's synced skills and Codex's `~/.agents/skills`.

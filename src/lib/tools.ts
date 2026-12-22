@@ -102,6 +102,27 @@
 //   `~/.envrouter/mcp` as its own. `@qwen-code/qwen-code-next` uses other variables and would
 //   change the injection. `install` is the README's standalone installer, checked 2026-12-16
 //   (`brew install qwen-code` also exists).
+// - `config` (#176) says what each agent's config folder holds: the user's own files by kind, the
+//   files mixed with secrets or trust (`mixed`) and the logins (`credentials`). Rust reads it from
+//   the registry it embeds, like `loginOverrides`, so `withAgents` leaves it out of `config.agents`.
+//   Anything it doesn't list is left alone, state included: vendor lists are incomplete. A link
+//   value is `followed` when the vendor's docs or source say so, `ignored` when the source shows the
+//   agent skips it, and `unchecked` when nobody has confirmed it; no agent was run. Checked
+//   2026-12-22: Claude 2.1.356 and Copilot 1.0.129 from docs and changelogs, Codex 0.179.0 and Qwen
+//   0.31.0 from source.
+//   Claude: `followed` for rules (both), a skill's own folder and CLAUDE.md, as documented; the rest
+//   `unchecked`. `.device-keys.json` and `.credentials.json.sealed` aren't in the docs and are listed
+//   as logins anyway. The depth of output styles isn't documented.
+//   Copilot: only a linked skill folder is `followed` (changelog 1.0.62). Whether a plain `.md`
+//   agent loads from the user folder isn't known. Agents are documented as needing `description`,
+//   but not that one without it is skipped.
+//   Codex: links are from the loader's source. It doesn't follow a linked `SKILL.md`, so link the
+//   skill's folder; a linked skill with no `name` takes the target folder's name. It also finds a
+//   skill inside another skill's folder, which EnvRouter doesn't list.
+//   Qwen: links are from its source, which skips linked rule files and subfolders. Its `@path`
+//   imports must stay inside a git root or the file's own folder, hence 0 `importHops`. A `:` in a
+//   command's file name becomes `_`. A linked output style must point inside home or `QWEN_HOME`.
+//   TOML commands are deprecated and left out.
 // - `install` is each vendor's own one-line installer (claude: claude.ai/install.sh, the native
 //   installer in the Claude Code docs; copilot: gh.io/copilot-install, the install script in the
 //   Copilot CLI docs; both checked 2026-10-24; codex: chatgpt.com/codex/install.sh, in its README,

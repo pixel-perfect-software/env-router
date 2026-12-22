@@ -9,11 +9,13 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::config::{AgentDef, ConfigState, IdeHook, LeadingOptions};
+use crate::config_folder::ConfigFolder;
 
 const REGISTRY: &str = include_str!("../../../src/lib/agents.json");
 
 /// One registry entry. The window's display fields (`label`, `defaultPath`, `install`, `note`, `mark`) are
-/// skipped; Rust needs only what goes into `config.agents`, and the folder check's `loginOverrides`. The same goes inside `ide`: its `note` is the
+/// skipped; Rust needs only what goes into `config.agents`, the folder check's `loginOverrides` and
+/// the config folder's `config`. The same goes inside `ide`: its `note` is the
 /// window's own line for the Editors popover, which `IdeHook` ignores, so never put
 /// `deny_unknown_fields` on `IdeHook` (the CLI would fail to read this registry) and don't save the note.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -27,6 +29,10 @@ pub struct KnownAgent {
     /// binary embeds, so they're never part of `config.agents` (or the config version).
     #[serde(default)]
     pub login_overrides: Vec<String>,
+    /// What the agent's config folder holds. Required, so no agent ships without someone checking
+    /// its folder. Read only from the registry this binary embeds, so it's never part of
+    /// `config.agents` (or the config version).
+    pub config: ConfigFolder,
     #[serde(flatten)]
     pub def: AgentDef,
 }
@@ -133,9 +139,8 @@ mod tests {
         // The key reaches Rust: a misnamed one would read as empty for every agent.
         assert!(agents.iter().any(|agent| !agent.login_overrides.is_empty()));
         // The window's registry data stays out of what's saved, so no config version is needed.
-        assert!(!serde_json::to_string(&with_agents(ConfigState::default()))
-            .unwrap()
-            .contains("loginOverrides"));
+        let saved = serde_json::to_string(&with_agents(ConfigState::default())).unwrap();
+        assert!(!saved.contains("loginOverrides") && !saved.contains("credentials"));
         // Saving validates the descriptors (the `=` in each flag among them), so these must pass.
         validate(
             &with_agents(ConfigState::default()),
