@@ -780,7 +780,7 @@ Copilot's `skill add`), so sharing links items one by one inside real folders, n
    per agent in `agents.json`: each kind's path, item pattern, naming rule (Claude's commands are
    named by path with `/` as `:`, Copilot's agents with `/` as `--`), whether it's shared only item
    by item, and the paths EnvRouter never reads or writes. Rust reads kinds, not agents.
-   **Built:** Claude, Copilot, Codex and Qwen each have one, registry-only (no config version), and
+   **Built in #228:** Claude, Copilot, Codex and Qwen each have one, registry-only (no config version), and
    `ops::config_folder` finds the items by it; nothing in the window or the CLI uses it yet. No
    agent was run: Claude and Copilot rest on their docs, Codex and Qwen on source, and most of
    Claude's and Copilot's link behaviour is marked `unchecked` for #178 to confirm.
