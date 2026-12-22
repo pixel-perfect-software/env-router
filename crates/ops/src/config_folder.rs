@@ -21,7 +21,9 @@ pub struct ConfigItem {
     pub path_name: String,
     /// The agent fills it itself.
     pub managed: bool,
-    /// It, or a folder between it and the kind's folder, is a link.
+    /// It, its marker file or a folder between it and the kind's folder is a link. The kind's
+    /// folder being one is for the caller to ask. Whatever this says, canonicalize a file before
+    /// opening it: a link can lead to a login (`ConfigFolder::is_credential`).
     pub linked: bool,
 }
 
@@ -88,14 +90,17 @@ impl Walk<'_> {
                         .managed
                         .iter()
                         .any(|entry| entry.eq_ignore_ascii_case(&name)));
-            let linked = above.linked || is_link;
+            let mut linked = above.linked || is_link;
             let item = match &self.kind.item {
                 ItemShape::File(suffix) => meta
                     .is_file()
                     .then(|| name.strip_suffix(suffix.as_str()))
                     .flatten(),
                 ItemShape::Folder(marker) => {
-                    (meta.is_dir() && path.join(marker).is_file()).then_some(name.as_str())
+                    let marker = path.join(marker);
+                    let is_item = meta.is_dir() && marker.is_file();
+                    linked = linked || (is_item && marker.is_symlink());
+                    is_item.then_some(name.as_str())
                 }
             };
             if let Some(own) = item {
@@ -282,6 +287,13 @@ mod tests {
         symlink(folder.path().join("shared"), skills.join("deploy")).unwrap();
         symlink(&skills, skills.join("group/back")).unwrap();
         symlink(folder.path().join("gone"), skills.join("broken")).unwrap();
+        // A real folder whose `SKILL.md` is the link counts too: it could lead anywhere.
+        fs::create_dir(skills.join("notes")).unwrap();
+        symlink(
+            folder.path().join("shared/SKILL.md"),
+            skills.join("notes/SKILL.md"),
+        )
+        .unwrap();
 
         // Codex nests skills, so it is the descriptor that would follow the loop.
         let codex = descriptor("codex");
@@ -296,6 +308,7 @@ mod tests {
             [
                 (skills.join("deploy"), true),
                 (skills.join("group/lint"), false),
+                (skills.join("notes"), true),
             ]
         );
     }

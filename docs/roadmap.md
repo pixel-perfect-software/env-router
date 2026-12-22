@@ -766,10 +766,13 @@ each difference.
 Why: a profile's config folder starts without the global instructions, commands and skills the
 default folder had (Claude ignores `~/.claude` once `CLAUDE_CONFIG_DIR` points elsewhere, and
 Copilot reads `~/.agents/skills` only under its default `COPILOT_HOME`), so users copy them by
-hand and the copies drift. All three agents follow links, both to a whole kind folder and to
-single items, but each writes into its own folders (Codex's `skills/.system/` when it's missing or out of date,
-Claude's `skills/synced/`, Copilot's `skill add`), so sharing links items one by one inside real
-folders, never a whole `skills/`.
+hand and the copies drift. Claude, Copilot and Codex followed links in the October runs, both to a
+whole kind folder and to single items, but the descriptor marks what a document or source confirms
+per kind, and it isn't everything: Codex skips a linked `SKILL.md` (link the skill's folder), and
+Qwen skips linked rules, so those can't be shared this way. Each agent also writes into its own
+folders (Codex's `skills/.system/` when it's missing or out of date, Claude's `skills/synced/`,
+Copilot's `skill add`), so sharing links items one by one inside real folders, never a whole
+`skills/`.
 
 ### Issues
 

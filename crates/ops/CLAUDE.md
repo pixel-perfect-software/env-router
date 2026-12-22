@@ -19,7 +19,7 @@ A new command goes in all three places (`ops::commands`, its wrapper in `src-tau
 | The user's own | `instructions`, `kinds` | May be listed, compared, copied and shared, except entries under `managed`, which may only be listed. |
 | Never copy or share | not listed | Everything unlisted is left alone. |
 
-Before opening a link or import target, canonicalize it and call `is_credential` on its path relative to the canonical config folder. A link value is `followed`, `ignored` or `unchecked`: don't rely on an `unchecked` one without running the agent and updating the data. MCP import keeps its own descriptor, `mcpFiles`, and still reads the servers in `.claude.json`.
+Before opening any file, whatever `ConfigItem::linked` says, canonicalize it: inside an agent's config folder (this one, another profile's or the default one, since a shared item points there), call `is_credential` on its path relative to that canonical folder, with that folder's own descriptor. The same goes for an `@path` import. A link value is `followed`, `ignored` or `unchecked`: don't rely on an `unchecked` one without running the agent and updating the data. MCP import keeps its own descriptor, `mcpFiles`, and still reads the servers in `.claude.json`.
 
 ## Uninstall
 
