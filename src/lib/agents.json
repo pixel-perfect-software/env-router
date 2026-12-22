@@ -9,6 +9,7 @@
     "mcp": {
       "dialect": "claude",
       "configArg": "--mcp-config=",
+      "configVar": null,
       "denyArg": "--disallowedTools=",
       "skipAnyArgs": ["--strict-mcp-config"],
       "skipSubcommands": [
@@ -29,7 +30,8 @@
         "sync"
       ],
       "optionsBeforeSubcommand": null,
-      "skipIfPresent": ["/Library/Application Support/ClaudeCode/managed-mcp.json", "/etc/claude-code/managed-mcp.json"]
+      "skipIfPresent": ["/Library/Application Support/ClaudeCode/managed-mcp.json", "/etc/claude-code/managed-mcp.json"],
+      "skipIfSet": []
     },
     "mcpFiles": { "userFile": ".claude.json", "defaultDir": "~", "projectFiles": [".mcp.json"] },
     "ide": {
@@ -49,11 +51,13 @@
     "mcp": {
       "dialect": "copilot",
       "configArg": "--additional-mcp-config=@",
+      "configVar": null,
       "denyArg": "--deny-tool=",
       "skipAnyArgs": [],
       "skipSubcommands": [],
       "optionsBeforeSubcommand": null,
-      "skipIfPresent": []
+      "skipIfPresent": [],
+      "skipIfSet": []
     },
     "mcpFiles": { "userFile": "mcp-config.json", "defaultDir": "~/.copilot", "projectFiles": [".mcp.json", ".github/mcp.json"] }
   },
@@ -66,6 +70,7 @@
     "mcp": {
       "dialect": "codex",
       "configArg": "--config=",
+      "configVar": null,
       "denyArg": null,
       "skipAnyArgs": [],
       "skipSubcommands": ["archive", "delete", "queue", "remote-control", "unarchive"],
@@ -92,9 +97,31 @@
         ],
         "takeMany": ["-i", "--image"]
       },
-      "skipIfPresent": []
+      "skipIfPresent": [],
+      "skipIfSet": []
     },
     "mcpFiles": { "userFile": "config.toml", "defaultDir": "~/.codex", "projectFiles": [".codex/config.toml"] },
     "note": "MCP sign-ins and ~/.agents/skills are shared by every profile, a standalone install updates into the folder of the profile it runs in, and in a folder with MCP servers Codex runs without its shared background server."
+  },
+  {
+    "command": "qwen",
+    "label": "Qwen Code",
+    "mark": "qwen",
+    "envVar": "QWEN_HOME",
+    "defaultPath": "~/.qwen",
+    "install": "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
+    "mcp": {
+      "dialect": "qwen",
+      "configArg": null,
+      "configVar": "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+      "denyArg": null,
+      "skipAnyArgs": [],
+      "skipSubcommands": [],
+      "optionsBeforeSubcommand": null,
+      "skipIfPresent": ["/Library/Application Support/QwenCode/system-defaults.json", "/etc/qwen-code/system-defaults.json"],
+      "skipIfSet": ["QWEN_CODE_SYSTEM_DEFAULTS_PATH", "QWEN_CODE_SYSTEM_SETTINGS_PATH"]
+    },
+    "mcpFiles": { "userFile": "settings.json", "defaultDir": "~/.qwen", "projectFiles": [".qwen/settings.json", ".mcp.json"] },
+    "note": "A provider key exported in your shell, or in ~/.qwen/.env or ~/.env when the folder's .env lacks it, wins over the folder's; updates install into the folder of the profile they run in; and with tools.executionSandbox on, Qwen won't start in a folder with MCP servers."
   }
 ]

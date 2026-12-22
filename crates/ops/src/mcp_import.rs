@@ -237,7 +237,7 @@ fn read_servers(path: &Path, dialect: McpDialect) -> Vec<(String, McpServer)> {
         return Vec::new();
     };
     match dialect {
-        McpDialect::Claude | McpDialect::Copilot => json_servers(&text, dialect),
+        McpDialect::Claude | McpDialect::Copilot | McpDialect::Qwen => json_servers(&text, dialect),
         McpDialect::Codex => toml_servers(&text),
     }
 }
@@ -575,12 +575,14 @@ mod tests {
         AgentDef {
             mcp: Some(McpInjection {
                 dialect: McpDialect::Claude,
-                config_arg: "--mcp-config=".into(),
+                config_arg: Some("--mcp-config=".into()),
+                config_var: None,
                 deny_arg: None,
                 skip_any_args: Vec::new(),
                 skip_subcommands: Vec::new(),
                 options_before_subcommand: None,
                 skip_if_present: Vec::new(),
+                skip_if_set: Vec::new(),
             }),
             mcp_files: Some(McpFiles {
                 user_file: ".claude.json".into(),
@@ -747,7 +749,7 @@ mod tests {
                 AgentDef {
                     mcp: Some(McpInjection {
                         dialect: McpDialect::Codex,
-                        config_arg: "--config=".into(),
+                        config_arg: Some("--config=".into()),
                         ..claude().mcp.unwrap()
                     }),
                     mcp_files: Some(McpFiles {

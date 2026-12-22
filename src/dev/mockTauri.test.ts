@@ -149,7 +149,7 @@ describe('saving', () => {
     await call('save_config', { payload, secrets: {} })
     payload.profiles.pop()
     const saved = await call<ConfigState>('get_config')
-    expect(saved.version).toBe(8)
+    expect(saved.version).toBe(9)
     expect(saved.profiles).toHaveLength(count)
   })
 

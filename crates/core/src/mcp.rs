@@ -3,8 +3,9 @@
 //! On every save the app renders, for each profile that uses servers and each agent with an
 //! MCP descriptor, a launch manifest listing the arguments that load them, and in a file
 //! dialect (Claude, Copilot) one config file per server for those arguments to name. Codex's
-//! dialect is the argument itself, one inline TOML table per server, so it has no such file. The
-//! shim reads only the manifest, so it never needs an agent's format. Secret values are nowhere
+//! dialect is the argument itself, one inline TOML table per server, so it has no such file.
+//! Qwen's is one file holding every server, which the manifest tells the shim to name in a
+//! variable. The shim reads only the manifest, so it never needs an agent's format. Secret values are nowhere
 //! on disk, and a secret reaches only the process that uses it:
 //!
 //! - A stdio server that needs one is rendered as the secrets helper's `exec` entry, with a
@@ -78,8 +79,20 @@ pub struct Launch {
     /// at launch then.
     #[serde(default)]
     pub skip_if_present: Vec<String>,
+    /// The variable to set, and to what, for an agent handed its servers as one file.
+    #[serde(default)]
+    pub config_var: Option<LaunchVar>,
+    /// While any of these variables holds a value of the user's own, no run gets injection.
+    #[serde(default)]
+    pub skip_if_set: Vec<String>,
     #[serde(default)]
     pub servers: Vec<LaunchServer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LaunchVar {
+    pub name: String,
+    pub file: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -142,6 +155,21 @@ impl Launch {
             .find(|path| Path::new(path).exists())
     }
 
+    /// The first of [`Launch::skip_if_set`] that `var` gives a value of the user's own: not empty,
+    /// and not a path inside `~/.envrouter/mcp`, which is EnvRouter's, handed down by the agent's
+    /// own relaunch or a nested run. Components are compared, with no `canonicalize`.
+    pub fn overridden_by(
+        &self,
+        home: &Path,
+        var: impl Fn(&str) -> Option<OsString>,
+    ) -> Option<&str> {
+        let ours = paths::mcp(home);
+        self.skip_if_set.iter().map(String::as_str).find(|name| {
+            var(name)
+                .is_some_and(|value| !value.is_empty() && !Path::new(&value).starts_with(&ours))
+        })
+    }
+
     pub fn secret_ids(&self) -> BTreeSet<&str> {
         self.servers
             .iter()
@@ -150,7 +178,9 @@ impl Launch {
             .collect()
     }
 
-    /// The servers whose secrets are all in `secrets`, keyed by id, and what loads them.
+    /// The servers whose secrets are all in `secrets`, keyed by id, and what loads them. With
+    /// [`Launch::config_var`] the file already holds every server, so one missing its secret is
+    /// reported in `dropped` but stays in, and the variable is set whenever there's a server.
     pub fn inject(&self, secrets: &HashMap<String, String>) -> Injection {
         let mut injection = Injection::default();
         let mut env = BTreeMap::new();
@@ -166,6 +196,13 @@ impl Launch {
             injection.args.extend(server.args.iter().cloned());
         }
         injection.env = env.into_iter().collect();
+        if let Some(var) = self
+            .config_var
+            .as_ref()
+            .filter(|_| !self.servers.is_empty())
+        {
+            injection.env.push((var.name.clone(), var.file.clone()));
+        }
         injection
     }
 }
@@ -432,7 +469,27 @@ pub fn render(config: &ConfigState, home: &Path) -> Vec<(PathBuf, String)> {
             let dir = launch_path
                 .parent()
                 .expect("the manifest is inside a folder");
+            // `validate` guarantees the one the dialect needs, but `render_saved` renders a file
+            // it didn't check, so an agent without it gets nothing.
+            let through_variable = injection.dialect.loads_through_variable();
+            let var_file =
+                through_variable.then(|| paths::mcp_var_file(home, &profile.id, command));
+            let config_var = match (&injection.config_var, &var_file) {
+                (Some(name), Some(file)) => Some(LaunchVar {
+                    name: name.clone(),
+                    file: file.display().to_string(),
+                }),
+                (None, Some(_)) => continue,
+                (_, None) => None,
+            };
+            let config_arg = injection.config_arg.as_deref();
+            if !through_variable && config_arg.is_none() {
+                continue;
+            }
+            let mut every_server = Map::new();
             let mut launch = Launch {
+                config_var,
+                skip_if_set: injection.skip_if_set.clone(),
                 skip_any_args: injection.skip_any_args.clone(),
                 skip_subcommands: injection.skip_subcommands.clone(),
                 options_before_subcommand: injection.options_before_subcommand.clone(),
@@ -451,28 +508,41 @@ pub fn render(config: &ConfigState, home: &Path) -> Vec<(PathBuf, String)> {
                 let (load, spec) = match injection.dialect {
                     McpDialect::Codex => {
                         let (table, spec) = codex_table(name, server, using, home, &spec_file);
-                        (format!("mcp_servers.{name}={table}"), spec)
+                        (Some(format!("mcp_servers.{name}={table}")), spec)
                     }
                     McpDialect::Claude | McpDialect::Copilot => {
                         let file = dir.join("servers").join(format!("{name}.json"));
                         let (contents, spec) =
                             server_file(injection.dialect, name, server, home, &spec_file);
                         files.push((file.clone(), pretty(&contents)));
-                        (file.display().to_string(), spec)
+                        (Some(file.display().to_string()), spec)
+                    }
+                    McpDialect::Qwen => {
+                        let (entry, spec) = qwen_entry(name, server, using, home, &spec_file);
+                        every_server.insert(name.clone(), entry);
+                        (None, spec)
                     }
                 };
                 if let Some(spec) = spec {
                     files.push((spec_file, pretty(&spec)));
                 }
-                let mut args = vec![format!("{}{load}", injection.config_arg)];
-                if let Some(deny_arg) = &injection.deny_arg {
-                    args.extend(deny_args(injection.dialect, deny_arg, name, using));
+                let mut args = Vec::new();
+                if let (Some(config_arg), Some(load)) = (config_arg, load) {
+                    args.push(format!("{config_arg}{load}"));
+                    if let Some(deny_arg) = &injection.deny_arg {
+                        args.extend(deny_args(injection.dialect, deny_arg, name, using));
+                    }
                 }
                 launch.servers.push(LaunchServer {
                     name: name.clone(),
                     args,
                     secrets: agent_secret_ids(server),
                 });
+            }
+            if let Some(file) = var_file {
+                // Without `$version`, Qwen writes it into the file itself.
+                let settings = json!({ "$version": 4, "mcpServers": every_server });
+                files.push((file, pretty(&settings)));
             }
             files.push((launch_path, pretty(&launch)));
         }
@@ -553,7 +623,8 @@ struct Retired {
     seen: HashSet<PathBuf>,
 }
 
-/// Removes what in `dir` isn't in `keep`: a manifest at once, a server file or a spec once it's
+/// Removes what in `dir` isn't in `keep`: a manifest at once, a server file, a settings file
+/// (beside the manifest) or a spec once it's
 /// been retired for [`RETIRED_GRACE`], and folders left empty. Links are removed, never followed.
 /// `depth` counts folders below [`paths::mcp`]: a manifest is the `launch.json` in
 /// `<profile>/<agent>/`, so a server named `launch` keeps its grace like any other.
@@ -708,6 +779,43 @@ fn stdio_run(
     }
 }
 
+/// One server as an entry of Qwen's settings file, with the stdio spec it needs. Only what
+/// Qwen reads as we mean it is written: no `trust`, `timeout`, `cwd` or `includeTools`. Qwen
+/// expands `${VAR}` itself, so a remote server's secret header is left as that.
+fn qwen_entry(
+    name: &str,
+    server: &McpServer,
+    using: &McpUse,
+    home: &Path,
+    spec_file: &Path,
+) -> (Value, Option<StdioSpec>) {
+    let (mut entry, spec) = match server {
+        McpServer::Stdio { command, args, env } => {
+            let (mut run, spec) = stdio_run(name, command, args, env, home, spec_file);
+            // Named one by one, in case Qwen doesn't hand a server its whole environment.
+            run.env.extend(
+                run.passed
+                    .iter()
+                    .map(|var| (var.clone(), format!("${{{var}}}"))),
+            );
+            let entry = json!({ "command": run.command, "args": run.args, "env": run.env });
+            (entry, spec)
+        }
+        McpServer::Http { url, headers } => (
+            json!({ "httpUrl": url, "headers": text_map(headers) }),
+            None,
+        ),
+        // `McpDialect::takes` keeps WebSocket from Qwen, so that arm is never asked for.
+        McpServer::Sse { url, headers } | McpServer::Ws { url, headers } => {
+            (json!({ "url": url, "headers": text_map(headers) }), None)
+        }
+    };
+    if !using.disabled_tools.is_empty() {
+        entry["excludeTools"] = json!(using.disabled_tools);
+    }
+    (entry, spec)
+}
+
 /// One server as a config file in a file dialect (Claude, Copilot), with the stdio spec it needs.
 fn server_file(
     dialect: McpDialect,
@@ -745,8 +853,9 @@ fn server_file(
 fn stdio_entry(dialect: McpDialect, run: &StdioRun) -> Value {
     json!({
         "type": match dialect {
-            // Codex has no server files, so this arm is never asked.
-            McpDialect::Claude | McpDialect::Codex => "stdio",
+            // Codex has no server files and Qwen builds its own entries (`qwen_entry`), so neither
+            // is asked here.
+            McpDialect::Claude | McpDialect::Codex | McpDialect::Qwen => "stdio",
             McpDialect::Copilot => "local",
         },
         "command": run.command,
@@ -903,7 +1012,7 @@ fn toml_table<'a>(entries: impl IntoIterator<Item = (&'a str, String)>) -> Strin
 
 /// The arguments that turn off a server's disabled tools, each in the `--flag=value` form:
 /// Claude takes one comma-separated list of `mcp__<server>__<tool>`, Copilot one
-/// `<server>(<tool>)` pattern per argument. Codex takes none: its tools go in the server's table.
+/// `<server>(<tool>)` pattern per argument. Codex and Qwen take none: their tools go in the server's table or entry.
 fn deny_args(dialect: McpDialect, deny_arg: &str, server: &str, using: &McpUse) -> Vec<String> {
     let tools = &using.disabled_tools;
     if tools.is_empty() {
@@ -921,7 +1030,7 @@ fn deny_args(dialect: McpDialect, deny_arg: &str, server: &str, using: &McpUse) 
             .iter()
             .map(|tool| format!("{deny_arg}{server}({tool})"))
             .collect(),
-        McpDialect::Codex => Vec::new(),
+        McpDialect::Codex | McpDialect::Qwen => Vec::new(),
     }
 }
 
@@ -938,12 +1047,14 @@ mod tests {
         AgentDef {
             mcp: Some(McpInjection {
                 dialect: McpDialect::Claude,
-                config_arg: "--mcp-config=".into(),
+                config_arg: Some("--mcp-config=".into()),
+                config_var: None,
                 deny_arg: Some("--disallowedTools=".into()),
                 skip_any_args: vec!["--strict-mcp-config".into()],
                 skip_subcommands: vec!["plugin".into()],
                 options_before_subcommand: None,
                 skip_if_present: vec!["/etc/claude-code/managed-mcp.json".into()],
+                skip_if_set: Vec::new(),
             }),
             ..Default::default()
         }
@@ -953,12 +1064,14 @@ mod tests {
         AgentDef {
             mcp: Some(McpInjection {
                 dialect: McpDialect::Copilot,
-                config_arg: "--additional-mcp-config=@".into(),
+                config_arg: Some("--additional-mcp-config=@".into()),
+                config_var: None,
                 deny_arg: Some("--deny-tool=".into()),
                 skip_any_args: Vec::new(),
                 skip_subcommands: Vec::new(),
                 options_before_subcommand: None,
                 skip_if_present: Vec::new(),
+                skip_if_set: Vec::new(),
             }),
             ..Default::default()
         }
@@ -968,7 +1081,8 @@ mod tests {
         AgentDef {
             mcp: Some(McpInjection {
                 dialect: McpDialect::Codex,
-                config_arg: "--config=".into(),
+                config_arg: Some("--config=".into()),
+                config_var: None,
                 deny_arg: None,
                 skip_any_args: Vec::new(),
                 skip_subcommands: vec!["queue".into()],
@@ -977,6 +1091,7 @@ mod tests {
                     take_many: Vec::new(),
                 }),
                 skip_if_present: Vec::new(),
+                skip_if_set: Vec::new(),
             }),
             ..Default::default()
         }
@@ -1164,6 +1279,8 @@ mod tests {
                 skip_subcommands: vec!["plugin".into()],
                 options_before_subcommand: None,
                 skip_if_present: vec!["/etc/claude-code/managed-mcp.json".into()],
+                config_var: None,
+                skip_if_set: Vec::new(),
                 servers: vec![
                     LaunchServer {
                         name: "github".into(),
@@ -1564,6 +1681,90 @@ mod tests {
             spec.resolve(&HashMap::new(), |_| None),
             Err(Unresolved::Secret("A1".into()))
         );
+    }
+
+    #[test]
+    fn qwen_gets_one_settings_file_holding_every_server() {
+        let mut config = config();
+        let McpServer::Stdio { args, .. } = config.mcp_servers.get_mut("github").unwrap() else {
+            unreachable!("github is stdio");
+        };
+        args.push(McpValue::Plain("${GH_HOST}".into()));
+        config.mcp_servers.insert(
+            "old".into(),
+            McpServer::Sse {
+                url: "https://example.com/sse".into(),
+                headers: BTreeMap::new(),
+            },
+        );
+        config.profiles[0]
+            .mcp_servers
+            .insert("old".into(), McpUse::default());
+        config.agents = BTreeMap::from([(
+            "qwen".into(),
+            AgentDef {
+                mcp: Some(McpInjection {
+                    dialect: McpDialect::Qwen,
+                    config_arg: None,
+                    config_var: Some("QWEN_DEFAULTS".into()),
+                    deny_arg: None,
+                    ..claude().mcp.unwrap()
+                }),
+                ..Default::default()
+            },
+        )]);
+        let files = rendered(&config);
+        assert_eq!(
+            files.keys().collect::<Vec<_>>(),
+            [
+                "work/qwen/launch.json",
+                "work/qwen/settings.json",
+                "work/qwen/stdio/github.json"
+            ]
+        );
+        let settings: Value = serde_json::from_str(&files["work/qwen/settings.json"]).unwrap();
+        assert_eq!(
+            settings,
+            json!({
+                "$version": 4,
+                "mcpServers": {
+                    "github": {
+                        "command": "/home/me/.envrouter/bin/envrouter-keychain",
+                        "args": ["exec", "/home/me/.envrouter/mcp/work/qwen/stdio/github.json"],
+                        "env": { "GH_HOST": "${GH_HOST}" },
+                        "excludeTools": ["delete_repo", "fork"],
+                    },
+                    "linear": {
+                        "httpUrl": "https://mcp.linear.app/mcp",
+                        "headers": { "Authorization": "${ENVROUTER_SECRET_9B2C}" },
+                    },
+                    "old": { "url": "https://example.com/sse", "headers": {} },
+                },
+            })
+        );
+        let launch: Launch = serde_json::from_str(&files["work/qwen/launch.json"]).unwrap();
+        assert!(launch.servers.iter().all(|server| server.args.is_empty()));
+        let var = (
+            "QWEN_DEFAULTS".to_string(),
+            "/home/me/.envrouter/mcp/work/qwen/settings.json".to_string(),
+        );
+        // A server missing its secret is in the file all the same, so the variable is still set.
+        let injection = launch.inject(&HashMap::new());
+        assert_eq!(injection.dropped, ["linear"]);
+        assert_eq!(injection.env, [var]);
+    }
+
+    #[test]
+    fn overridden_by_counts_only_a_value_of_the_users_own() {
+        let launch = Launch {
+            skip_if_set: vec!["DEFAULTS".into()],
+            ..Default::default()
+        };
+        let set_to = |value: &str| launch.overridden_by(&home(), |_| Some(value.into()));
+        assert_eq!(set_to("/etc/mine.json"), Some("DEFAULTS"));
+        assert_eq!(set_to(""), None);
+        // Handed down by the agent's own relaunch or a nested run.
+        assert_eq!(set_to("/home/me/.envrouter/mcp/w/qwen/settings.json"), None);
     }
 
     #[test]

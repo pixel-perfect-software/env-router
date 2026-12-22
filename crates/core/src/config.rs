@@ -50,7 +50,14 @@ pub const CONFIG_FILE: &str = "config.json";
 /// the whole file before checking the version (a 0.11 shim warns and runs every agent unrouted), so
 /// a CLI save installs a shim that reads 8 (`commands::cli_installs`). From this version on,
 /// `parse` reports a newer file it can't parse as newer, not as malformed.
-pub const CONFIG_VERSION: u32 = 8;
+///
+/// 9 added the `qwen` dialect, the variable an agent's servers can be handed over in
+/// (`agents.*.mcp.configVar`, with `configArg` now optional) and the variables that turn injection
+/// off (`agents.*.mcp.skipIfSet`). Every new field defaults, so a version 8 file reads as is. The
+/// bump is for older readers: their `McpDialect` can't parse `qwen` (a 0.11 shim would warn and run
+/// every agent unrouted), and a 0.11 CLI would drop the new keys on save. A CLI save installs a
+/// shim that reads 9 (`commands::cli_installs`).
+pub const CONFIG_VERSION: u32 = 9;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,7 +246,13 @@ pub struct McpInjection {
     /// `--mcp-config=`. It must hold an `=`: Claude's flags take several values, so
     /// `--mcp-config <file>` as two arguments would swallow whatever the user typed next, a
     /// subcommand or a prompt.
-    pub config_arg: String,
+    #[serde(default)]
+    pub config_arg: Option<String>,
+    /// The variable the shim sets to the profile's rendered file, for a dialect that takes its
+    /// servers that way (`McpDialect::loads_through_variable`). Exactly one of this and
+    /// `config_arg` is set. Added in version 9.
+    #[serde(default)]
+    pub config_var: Option<String>,
     /// Followed by the tools to turn off, in the dialect's form, e.g. `--disallowedTools=`.
     /// `None`: the agent can't turn tools off by flag.
     #[serde(default)]
@@ -263,6 +276,11 @@ pub struct McpInjection {
     /// present). Absolute paths. Added in version 5.
     #[serde(default)]
     pub skip_if_present: Vec<String>,
+    /// While any of these variables is set to something non-empty, the agent gets no injection:
+    /// setting `config_var` would replace what the user chose. A value inside
+    /// `~/.envrouter/mcp` is EnvRouter's own and doesn't count. Added in version 9.
+    #[serde(default)]
+    pub skip_if_set: Vec<String>,
 }
 
 /// The options an agent reads ahead of its subcommand that take a value, so the shim can step
@@ -291,6 +309,9 @@ pub enum McpDialect {
     /// Codex CLI's `--config=mcp_servers.<name>={…}`: one inline TOML table per server, as the
     /// argument itself, with no file.
     Codex,
+    /// Qwen Code's settings file, `{"$version": 4, "mcpServers": {…}}`: one file holding every
+    /// server, named by a variable rather than an argument.
+    Qwen,
 }
 
 impl McpDialect {
@@ -302,6 +323,12 @@ impl McpDialect {
             McpServer::Sse { .. } => self != McpDialect::Codex,
             McpServer::Ws { .. } => self == McpDialect::Claude,
         }
+    }
+
+    /// Whether the servers reach the agent as one file named by a variable
+    /// (`McpInjection::config_var`) rather than as arguments.
+    pub fn loads_through_variable(self) -> bool {
+        self == McpDialect::Qwen
     }
 
     /// Whether the agent merges a server it is handed with a same-name one from its own files,
@@ -316,7 +343,7 @@ impl McpDialect {
     /// `codex_tui`. A library server of that name would be merged into them.
     pub fn reserved_names(self) -> &'static [&'static str] {
         match self {
-            McpDialect::Claude | McpDialect::Copilot => &[],
+            McpDialect::Claude | McpDialect::Copilot | McpDialect::Qwen => &[],
             McpDialect::Codex => &["codex_apps", "codex_tui"],
         }
     }
@@ -933,9 +960,36 @@ fn validate_agent(name: &str, agent: &AgentDef) -> Result<()> {
             && arg.find('=').is_some_and(|eq| eq > 1)
             && !arg.contains(char::is_whitespace)
     };
-    if !is_prefix(&mcp.config_arg) || mcp.deny_arg.as_deref().is_some_and(|a| !is_prefix(a)) {
+    if mcp.dialect.loads_through_variable() {
+        // Its disabled tools are filtered inside the file.
+        if mcp.config_var.is_none() || mcp.config_arg.is_some() || mcp.deny_arg.is_some() {
+            return Err(Error::Invalid(format!(
+                "The MCP servers for {name} must be handed over in a variable, with no arguments."
+            )));
+        }
+    } else {
+        if mcp.config_var.is_some() {
+            return Err(Error::Invalid(format!(
+                "The MCP servers for {name} must be handed over in arguments, not a variable."
+            )));
+        }
+        if !mcp.config_arg.as_deref().is_some_and(is_prefix)
+            || mcp.deny_arg.as_deref().is_some_and(|a| !is_prefix(a))
+        {
+            return Err(Error::Invalid(format!(
+                "The MCP arguments for {name} must each be one option of the form --flag=."
+            )));
+        }
+    }
+    // They're interpolated into the folder check's shell script.
+    if !mcp
+        .config_var
+        .iter()
+        .chain(&mcp.skip_if_set)
+        .all(|var| is_env_var_name(var))
+    {
         return Err(Error::Invalid(format!(
-            "The MCP arguments for {name} must each be one option of the form --flag=."
+            "The MCP variables for {name} must be variable names."
         )));
     }
     // A relative path would be looked up in whatever folder the agent starts in.
@@ -1039,12 +1093,14 @@ mod tests {
         AgentDef {
             mcp: Some(McpInjection {
                 dialect: McpDialect::Claude,
-                config_arg: "--mcp-config=".into(),
+                config_arg: Some("--mcp-config=".into()),
+                config_var: None,
                 deny_arg: Some("--disallowedTools=".into()),
                 skip_any_args: vec!["--strict-mcp-config".into()],
                 skip_subcommands: vec!["plugin".into()],
                 options_before_subcommand: None,
                 skip_if_present: Vec::new(),
+                skip_if_set: Vec::new(),
             }),
             ..Default::default()
         }
@@ -1123,6 +1179,8 @@ mod tests {
                 "skipSubcommands": ["plugin"],
                 "optionsBeforeSubcommand": null,
                 "skipIfPresent": [],
+                "configVar": null,
+                "skipIfSet": [],
             })
         );
         assert_eq!(serde_json::from_value::<ConfigState>(json).unwrap(), config);
@@ -1457,9 +1515,34 @@ mod tests {
         for flag in ["--mcp-config", "mcp-config=", "-=", "--mcp config="] {
             let mut config = with_server(stdio("npx"), &[]);
             let agent = config.agents.get_mut("claude").unwrap();
-            agent.mcp.as_mut().unwrap().config_arg = flag.into();
+            agent.mcp.as_mut().unwrap().config_arg = Some(flag.into());
             assert!(validate(&config, &home()).is_err(), "{flag}");
         }
+    }
+
+    #[test]
+    fn validate_wants_one_way_to_hand_over_servers_and_real_variable_names() {
+        let checked = |change: fn(&mut McpInjection)| {
+            let mut config = with_server(stdio("npx"), &[]);
+            let mcp = config
+                .agents
+                .get_mut("claude")
+                .unwrap()
+                .mcp
+                .as_mut()
+                .unwrap();
+            change(mcp);
+            validate(&config, &home())
+        };
+        // Qwen takes its servers in a variable, so it needs one.
+        assert!(checked(|mcp| {
+            mcp.dialect = McpDialect::Qwen;
+            mcp.config_arg = None;
+            mcp.deny_arg = None;
+        })
+        .is_err());
+        assert!(checked(|mcp| mcp.config_var = Some("V".into())).is_err());
+        assert!(checked(|mcp| mcp.skip_if_set = vec!["A B".into()]).is_err());
     }
 
     #[test]
@@ -1693,6 +1776,7 @@ mod tests {
             ("claude", McpDialect::Claude),
             ("copilot", McpDialect::Copilot),
             ("codex", McpDialect::Codex),
+            ("qwen", McpDialect::Qwen),
         ];
         assert_eq!(table.len(), dialects.len());
         for (key, dialect) in dialects {

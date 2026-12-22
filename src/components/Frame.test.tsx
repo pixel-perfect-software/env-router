@@ -318,7 +318,7 @@ describe('agents a new terminal does not find', () => {
     cleanup()
     await open('?scenario=first-run&agents=claude')
     const welcome = await screen.findByRole('heading', { name: 'The folder decides' })
-    expect(welcome.parentElement?.textContent).toMatch(/claude, copilot \(not installed\) and codex \(not installed\) use/)
+    expect(welcome.parentElement?.textContent).toMatch(/claude, copilot \(not installed\), codex \(not installed\) and qwen \(not installed\) use/)
   })
 
   it('are not marked while the terminal has not said what it has', async () => {

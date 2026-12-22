@@ -108,7 +108,7 @@ let failing: string | null = ['home', 'status', 'shell', 'editor', 'reveal', 'un
   : null
 
 /** `config::CONFIG_VERSION`: every save writes it. */
-const CONFIG_VERSION = 8
+const CONFIG_VERSION = 9
 
 /** What each platform's store says when it can't be used (`crates/keychain/src/store/`). */
 const storeError = {
@@ -529,8 +529,17 @@ const validateAgent = (name: string, agent: AgentDef) => {
   }
   if (!agent.mcp) return
   const isPrefix = (arg: string) => arg.startsWith('-') && arg.indexOf('=') > 1 && !/\s/.test(arg)
-  if (!isPrefix(agent.mcp.configArg) || (agent.mcp.denyArg !== null && !isPrefix(agent.mcp.denyArg)))
-    throw `The MCP arguments for ${name} must each be one option of the form --flag=.`
+  const { dialect, configArg, configVar, denyArg, skipIfSet = [] } = agent.mcp
+  if (dialect === 'qwen') {
+    if (!configVar || configArg !== null || denyArg !== null)
+      throw `The MCP servers for ${name} must be handed over in a variable, with no arguments.`
+  } else {
+    if (configVar) throw `The MCP servers for ${name} must be handed over in arguments, not a variable.`
+    if (!configArg || !isPrefix(configArg) || (denyArg !== null && !isPrefix(denyArg)))
+      throw `The MCP arguments for ${name} must each be one option of the form --flag=.`
+  }
+  const variables = configVar ? [configVar, ...skipIfSet] : skipIfSet
+  if (!variables.every(isEnvVarName)) throw `The MCP variables for ${name} must be variable names.`
   if (agent.mcp.skipIfPresent.some((path) => !path.startsWith('/'))) throw `The files that turn MCP servers off for ${name} must be absolute paths.`
 }
 

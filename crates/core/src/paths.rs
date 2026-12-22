@@ -80,6 +80,13 @@ pub fn mcp_launch(home: &Path, profile_id: &str, command: &str) -> PathBuf {
         .join(MCP_LAUNCH_FILE)
 }
 
+pub const MCP_VAR_FILE: &str = "settings.json";
+
+/// The one file holding a profile's servers for an agent that is named it in a variable.
+pub fn mcp_var_file(home: &Path, profile_id: &str, command: &str) -> PathBuf {
+    mcp(home).join(profile_id).join(command).join(MCP_VAR_FILE)
+}
+
 /// When each rendered MCP file a save stopped naming went stale, so a later save can remove it
 /// once no agent can still be opening it. Beside [`mcp`], not in it, so no profile id meets it.
 pub fn mcp_retired(home: &Path) -> PathBuf {

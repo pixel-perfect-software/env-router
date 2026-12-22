@@ -77,6 +77,29 @@
 //   no subcommand. `skipIfPresent` is empty: an admin's requirements.toml `[mcp_servers]`
 //   allowlist turns unlisted servers off without exiting. Codex has no SSE transport, so an SSE
 //   server isn't handed to it.
+// - qwen: checked on 0.31.0 against the source only (nothing was run). `QWEN_HOME` moves settings,
+//   credentials and history, and there is no keytar. A provider key is read from `$QWEN_HOME/.env`,
+//   then `~/.qwen/.env`, then `~/.env`, first wins, and `${VAR}` expansion in settings skips `~/.env`.
+//   A profile folder with no `settings.json`, while `~/.qwen/settings.json` exists, makes every run
+//   print a warning. Updates install under `$QWEN_HOME/updates/npm`. Servers go through a variable
+//   rather than `--mcp-config`, which takes one value (a second one is fatal), doesn't expand
+//   `${VAR}` and fails ahead of a subcommand, so `skipSubcommands` is empty.
+//   `QWEN_CODE_SYSTEM_DEFAULTS_PATH` replaces the admin's defaults file, hence `skipIfPresent` and
+//   `skipIfSet`; with `QWEN_CODE_SYSTEM_SETTINGS_PATH` set, Qwen looks for the defaults file beside
+//   that one, so it's there too, and EnvRouter never touches its target. Windows'
+//   `C:\ProgramData\qwen-code\system-defaults.json` waits for native Windows. A same-named server in
+//   the user, project or admin settings or in `.mcp.json` replaces an injected one whole.
+//   `qwen mcp list` shows injected servers with no source and starts each one; `qwen mcp remove` says
+//   "not found". Qwen expands `$VAR` and `${VAR}` in every string of a settings file, has no
+//   `:-` defaults there and leaves an unset variable as literal text (a project `.mcp.json` differs:
+//   it takes `${VAR:-default}` and leaves a bare `$VAR`). A settings version above the 4 we write
+//   might make Qwen migrate and rewrite the file, which the next save overwrites: re-check on each
+//   release. `ide` is null: the VS Code companion runs its bundled `cli.js` with no wrapper setting.
+//   The launcher relaunches only after an update and prefers its own entry, so it can't loop back
+//   into the shim (#154); it hands the variable down, so the shim counts a value inside
+//   `~/.envrouter/mcp` as its own. `@qwen-code/qwen-code-next` uses other variables and would
+//   change the injection. `install` is the README's standalone installer, checked 2026-12-16
+//   (`brew install qwen-code` also exists).
 // - `install` is each vendor's own one-line installer (claude: claude.ai/install.sh, the native
 //   installer in the Claude Code docs; copilot: gh.io/copilot-install, the install script in the
 //   Copilot CLI docs; both checked 2026-10-24; codex: chatgpt.com/codex/install.sh, in its README,
