@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" alt="License: GPL-3.0-or-later" /></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20WSL%202-4C6EF5" alt="Platforms: macOS, Linux and WSL 2" />
   <a href="https://github.com/pixel-perfect-software/homebrew-tap"><img src="https://img.shields.io/badge/homebrew-pixel--perfect--software%2Ftap-FBB040?logo=homebrew&logoColor=white" alt="Homebrew tap: pixel-perfect-software/tap" /></a>
-  <img src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Copilot%20CLI%20%7C%20Codex%20CLI-6E56CF" alt="Agents: Claude Code, Copilot CLI and Codex CLI" />
+  <img src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Copilot%20CLI%20%7C%20Codex%20CLI%20%7C%20Qwen%20Code-6E56CF" alt="Agents: Claude Code, Copilot CLI, Codex CLI and Qwen Code" />
 </p>
 
 <p align="center">
@@ -40,17 +40,18 @@ selection of MCP servers from a library you keep in the app:
 | Claude Code | `claude`  | `CLAUDE_CONFIG_DIR`     | `--mcp-config=<file>`                                                                   |
 | Copilot CLI | `copilot` | `COPILOT_HOME`          | `--additional-mcp-config=@<file>`; no WebSocket servers                              |
 | Codex CLI   | `codex`   | `CODEX_HOME`            | `--config=mcp_servers.<name>={…}`, one inline table per server, no file; no SSE or WebSocket servers |
+| Qwen Code   | `qwen`    | `QWEN_HOME`             | `QWEN_CODE_SYSTEM_DEFAULTS_PATH=<file>`, one settings file; no WebSocket servers       |
 
 ## ✨ Features
 
 - 👤 **Per-folder accounts.** Each profile points an agent at its own config folder, so settings,
-  history and most logins stay separate (Copilot and Codex share a few: [what a home leaves
-  shared](#-what-a-home-leaves-shared)).
+  history and most logins stay separate (Copilot, Codex and Qwen Code share a few: [what a home
+  leaves shared](#-what-a-home-leaves-shared)).
   The deepest matching folder picks the profile.
 - 🔌 **Per-folder MCP servers.** Keep one server library and choose which profiles load each
   server. Turn off individual tools per profile once a check has listed them.
 - 📥 **Import, paste and catalog.** Bring in the servers your agents already define (EnvRouter only
-  reads their files, Codex's TOML included), paste a server's JSON or TOML straight from its README, search a catalog of nearly 90
+  reads their files, Codex's TOML and Qwen Code's settings included), paste a server's JSON or TOML straight from its README, search a catalog of nearly 90
   vendors' own servers (hosted or local, and what each needs to sign in) and, when you ask, the
   Official MCP Registry beneath it, or add one by hand.
   Duplicate a server or a profile to start from one you have.
@@ -89,7 +90,7 @@ selection of MCP servers from a library you keep in the app:
   The app needs WebKitGTK 4.1, which the `.deb` installs. Secrets need a keyring (GNOME Keyring
   or KWallet); in WSL they go to Windows instead, through a helper that comes with EnvRouter.
 - zsh, bash or fish.
-- Claude Code, Copilot CLI or Codex CLI, installed the usual way.
+- Claude Code, Copilot CLI, Codex CLI or Qwen Code, installed the usual way.
 
 EnvRouter is pre-release. The macOS app is signed ad hoc rather than with a paid Apple Developer
 ID, so it isn't notarized: install it with Homebrew, which clears the download's quarantine
@@ -198,7 +199,7 @@ and then `target/release/envrouter install`. The first build takes a few minutes
 2. **Turn on your shell.** Click the shell status in the toolbar (the `zsh` and `bash` dots) and
    switch on the shells you use. This adds a marked block to the end of each startup file that
    puts EnvRouter's shims first on `PATH`.
-3. **Open a new terminal window,** `cd` into a trigger folder and run `claude`, `copilot` or `codex`.
+3. **Open a new terminal window,** `cd` into a trigger folder and run `claude`, `copilot`, `codex` or `qwen`.
    A new config folder starts logged out, so sign in once there as usual.
 4. **Check it.** Drop a folder on the window, or press ⌘O (Ctrl+O), to see which profile a new
    terminal window would use there and what it would set. From a terminal, `envrouter check`
@@ -246,7 +247,9 @@ its row, for **Duplicate…**, **Check Server** and **Delete…**.
   `.github/mcp.json` in a trigger folder, each written with an `mcpServers` wrapper or as a bare
   table of named servers. Codex CLI keeps its servers in TOML, so the `[mcp_servers.<name>]`
   tables of `config.toml` (your `~/.codex` and each profile's `CODEX_HOME`) and of a trigger
-  folder's `.codex/config.toml` are listed too. Tick the ones to bring in.
+  folder's `.codex/config.toml` are listed too. So are Qwen Code's: `settings.json` in `~/.qwen` and
+  each profile's `QWEN_HOME`, and a trigger folder's `.qwen/settings.json`. Tick the ones to bring
+  in.
   Values that look like credentials go to your system's secret store, and Docker or Podman
   servers get `--init` so the container stops with the agent. EnvRouter never changes those
   files, and a server already in the library is shown as such.
@@ -262,16 +265,21 @@ its row, for **Duplicate…**, **Check Server** and **Delete…**.
   until you do. A name Codex allows and agents don't (`docs.search`) is offered under one they
   accept (`docs-search`), so the original in `config.toml` runs beside it under Codex until you
   remove it.
+
+  From Qwen Code, `httpUrl` is an HTTP server (it wins over a `url` or `command` beside it) and a
+  `url` with no `type` is SSE, as Qwen reads them. A bare `$NAME` in its values comes as `${NAME}`,
+  which every agent reads. A server with a `cwd`, `authProviderType` or `tcp` is left out, and its
+  tool filters, `trust` and `timeout` aren't carried.
 - **Paste JSON** (the clipboard icon): paste a server's config as its README or an agent's file
   writes it: an `mcpServers` block, VS Code's `servers`, a bare table of servers, or one server on
   its own. Codex's TOML works too: `[mcp_servers.<name>]` blocks, bare `[<name>]` ones, or one
-  server's `command` or `url` fields. Comments and trailing commas are fine. One server opens in the editor; several open
+  server's `command` or `url` fields. Qwen Code's `httpUrl` is read too. Comments and trailing commas are fine. One server opens in the editor; several open
   the import review. ⌘Return (Ctrl+Return) continues.
 - **Add Server** (the plus): fill in the editor by hand. **Connects with** picks a command the
   agent starts (with arguments and environment variables), or a URL (HTTP, SSE or WebSocket) with headers.
   SSE is deprecated in the MCP spec, so the editor says so and suggests HTTP when the server offers it; Codex CLI has no SSE
-  transport, so an SSE server reaches Claude Code and Copilot CLI, not Codex. WebSocket (`wss://` or `ws://`) is Claude Code's
-  alone, and Copilot CLI and Codex CLI never get it.
+  transport, so an SSE server reaches Claude Code, Copilot CLI and Qwen Code, not Codex. WebSocket (`wss://` or `ws://`) is Claude Code's
+  alone, and Copilot CLI, Codex CLI and Qwen Code never get it.
 
 ### 👥 Choose which profiles use it
 
@@ -303,14 +311,14 @@ time the server starts, with no need to restart the agent. If the store can't be
 isn't in it, that server doesn't start: the agent shows it as failed, and EnvRouter's reason is
 one line in the server's error output, wherever the agent shows that. The other servers load.
 The helper also fills in a `${NAME}` or `${NAME:-default}` in that server's other values, as the
-agent would, from the environment the agent starts it with (EnvRouter tells Copilot CLI and Codex
-CLI, which pass a server only some of theirs, which variables to hand on). One that isn't set
+agent would, from the environment the agent starts it with (EnvRouter tells Copilot CLI, Codex
+CLI and Qwen Code which variables to hand on). One that isn't set
 and has no default stops that server the same way.
 
 **A remote server** (a URL) has no process of its own to start, since the agent sends its
 headers. The shim reads the values and gives them to the agent in its environment, which the
 agent puts into the headers. One it can't read is left out, with a warning when the agent
-starts. [Privacy and security](#-privacy-and-security) says what that means for who can see
+starts (Qwen Code keeps it, and it fails to connect: see below). [Privacy and security](#-privacy-and-security) says what that means for who can see
 them.
 
 ### 🧵 Codex CLI takes its servers differently
@@ -345,6 +353,31 @@ server, and nothing is written to disk for it. That has some consequences:
 - **Sign-ins are Codex's:** `codex mcp login <name>`. They're kept in the system's keyring by
   server name and URL, so every profile shares them.
 
+### 🐉 Qwen Code takes its servers differently
+
+Qwen Code gets one settings file, rendered when you save, holding all of the profile's servers
+for it. The shim points `QWEN_CODE_SYSTEM_DEFAULTS_PATH` at that file and adds nothing to the
+command line. What follows was read from Qwen Code 0.31.0's source and hasn't been run:
+
+- **Your own servers win.** One of the same name in Qwen's user, project or admin settings, or in a
+  project's `.mcp.json`, replaces EnvRouter's whole.
+- **Qwen fills in variables its own way.** It expands a bare `$NAME` as well as `${NAME}`, has no
+  `${NAME:-default}`, and leaves an unset variable as typed. So a command server with a `$` in its
+  values starts through EnvRouter's helper, which reads them as Claude Code does. A remote server's
+  URL and headers are Qwen's to fill in, by its rules.
+- **Your own settings turn EnvRouter's servers off.** Where a terminal sets
+  `QWEN_CODE_SYSTEM_DEFAULTS_PATH` or `QWEN_CODE_SYSTEM_SETTINGS_PATH`, or an administrator's
+  `system-defaults.json` is on the machine (`/Library/Application Support/QwenCode/` or
+  `/etc/qwen-code/`), `qwen` still gets the folder's profile, without the profile's servers. A
+  variable is named in a line as `qwen` starts and by Check Folder.
+- **A remote server with a missing secret stays in the file.** `qwen` gets it without the secret,
+  so it won't connect, and the shim says so as `qwen` starts.
+- **`qwen mcp list` shows EnvRouter's servers** with no source, and starts each one.
+  `qwen mcp remove` says "not found" for them: untick them in the profile instead.
+- **With `tools.executionSandbox` on,** Qwen won't start in a folder with MCP servers.
+- **Updates install under the profile's `QWEN_HOME`,** and Qwen's VS Code companion isn't routed:
+  it has no wrapper setting.
+
 ### 🤝 What a home leaves shared
 
 An agent's config folder holds its settings, history and its list of signed-in accounts, so those
@@ -361,6 +394,9 @@ are separate per profile. Some things live outside it, and a profile's variable 
   (comma-separated) still adds folders under a custom home.
 - 🧵 **Codex CLI** shares its MCP OAuth tokens across homes on macOS and Linux, and reads
   `~/.agents/skills` whatever `CODEX_HOME` is, so every Codex profile sees those skills.
+- 🐉 **Qwen Code** reads `~/.qwen/.env` and `~/.env` whatever `QWEN_HOME` is (read from 0.31.0's source,
+  not run). A provider key set there, or in your shell, is used ahead of the one saved in a
+  profile's settings.
 
 ### 🧰 Check a server and turn tools off
 
@@ -422,7 +458,7 @@ folder its MCP files are written to.
 | `envrouter uninstall [--yes] [--dry-run]`                       | Turns routing off everywhere, deletes the stored MCP secrets, `~/.envrouter` and the window's own data, and names the commands that remove the app and the CLI (see Uninstall below)                                                                     |
 | `envrouter rpc`                                                 | Answers the window's commands as JSON lines, one per line each way, so another program (later, a window managing a WSL distro) can drive this machine                                                                                                    |
 
-`--tool` defaults to `claude`; pass `--tool copilot` for Copilot CLI or `--tool codex` for Codex CLI. `--shell` defaults to your
+`--tool` defaults to `claude`; pass `--tool copilot` for Copilot CLI, `--tool codex` for Codex CLI or `--tool qwen` for Qwen Code. `--shell` defaults to your
 login shell. Add `--json` to any command for machine-readable output.
 
 🔑 **A token in your terminal beats the folder's Copilot login.** Copilot CLI signs in with the first of `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` that a terminal exports, ahead of the login saved in the routed `COPILOT_HOME`. Check Folder and `envrouter check` name it (the variable's name only, never its value) so a folder routed to Work doesn't quietly run as your personal account; unset it to use the folder's login.
@@ -592,14 +628,14 @@ on the server:
 | Problem                                                                                                                   | Try                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The agent ignores the profile                                                                                             | Check the folder in the app (⌘O, Ctrl+O) or with `envrouter check`. It names what's in the way: the shell block is off, an alias or function, another copy earlier on `PATH`, or a prompt hook (mise, direnv) moving one ahead. Remember to open a new terminal window after turning a shell on.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| You want to see what the shim would do                                                                                    | `ENVROUTER_EXPLAIN=1 claude` (or `copilot`, `codex`) prints the profile, variable, MCP servers and real binary as JSON, without running the tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| You want to see what the shim would do                                                                                    | `ENVROUTER_EXPLAIN=1 claude` (or `copilot`, `codex`, `qwen`) prints the profile, variable, MCP servers and real binary as JSON, without running the tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | You want one run without EnvRouter's MCP servers                                                                          | `ENVROUTER_MCP=0 claude`, or pass `--strict-mcp-config` to `claude`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Claude Code exits at startup with `You cannot dynamically configure MCP servers when an enterprise MCP config is present` | Your organization manages MCP servers on this machine (`managed-mcp.json` in `/Library/Application Support/ClaudeCode/` or `/etc/claude-code/`). EnvRouter leaves its servers off wherever that file exists and says so when `claude` starts; the folder still gets its profile's config.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| An MCP server doesn't show in `claude mcp list` or `copilot mcp list`                                                     | Expected: those commands don't list servers passed on the command line. Use `/mcp` inside the agent. `codex mcp list` does show them, unmarked, along with the ones in Codex's own config.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| An MCP server doesn't show in `claude mcp list` or `copilot mcp list`                                                     | Expected: those commands don't list servers passed on the command line. Use `/mcp` inside the agent. `codex mcp list` does show them, unmarked, along with the ones in Codex's own config, and so does `qwen mcp list`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | A server is missing in Copilot                                                                                            | Copilot applies its own policies to injected servers, as to your own: the organisation's third-party MCP switch ("Third-party MCP servers are disabled by your organization's Copilot policy"), enterprise `allowedMcpServers` / `deniedMcpServers` ("Blocked by enterprise MCP policy" in `/mcp`), and `disabledMcpServers` from user settings, `/mcp disable` or a repo's `.github/copilot/settings.json`. `copilot mcp list` never shows injected servers; `/mcp` does. Codex's `codex mcp list` does show them. If one still goes missing, start `copilot` with `--log-level all` and look for it in the log.                                                                                                                                        |
 | Every `codex` command in a folder fails with `url is not supported for stdio` (or the reverse)                            | A profile's server and one in Codex's `config.toml` (or a trusted project's `.codex/config.toml`) share a name but not a transport, and Codex merges the two. EnvRouter warns when you save, and Check Folder shows it as "codex won't start here" with the file to open; `envrouter check` prints it and exits 1. Rename one, or run `ENVROUTER_MCP=0 codex` to skip EnvRouter's servers for that run.                                                                                                                                                                                                                                                                                                                                                  |
 | Codex has no shared background server in a folder                                                                         | Expected where the profile has MCP servers: Codex runs without it when given any configuration override. Folders with no servers, and `codex queue`, `archive`, `unarchive`, `delete` and `remote-control` everywhere, are unaffected.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Saving a secret fails on Linux with "there's no Secret Service"                                                           | Install and start GNOME Keyring or KWallet, then save again. Until then a remote server that needs a secret is left out, and a command server that needs one doesn't start (the agent shows it as failed); the rest still load.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Saving a secret fails on Linux with "there's no Secret Service"                                                           | Install and start GNOME Keyring or KWallet, then save again. Until then a remote server that needs a secret is left out (Qwen Code gets it without the secret), and a command server that needs one doesn't start (the agent shows it as failed); the rest still load.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | A server fails with `envrouter: … is gone, so EnvRouter no longer starts the MCP server …`                                | The profile no longer has that server, and the agent session began before you removed it. Restart the agent. EnvRouter keeps a removed server's file for ten minutes, so a session can still reconnect to it for a while.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | A server fails with `envrouter: couldn't read the secrets the MCP server … needs`                                         | The store refused, or didn't answer within 20 seconds. On macOS a Keychain prompt for `envrouter-keychain` may be waiting behind another window; choose **Always Allow**, then restart the agent or reconnect the server. The store's own reason is in the parentheses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | A server fails with `usage: envrouter-keychain read [ID...]`                                                              | The helper in `~/.envrouter/bin` is older than the files that name it, which happens when an older app starts after a newer CLI and puts its own helper back. Update the app and the CLI together, then save once in the app or run `envrouter apply`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
