@@ -439,6 +439,14 @@ const agentFiles: Record<string, unknown> = populated
       [`${HOME}/.copilot-work/mcp-config.json`]: {
         mcpServers: { playwright: { type: 'local', command: 'npx', args: ['@playwright/mcp@latest'], tools: ['*'] } },
       },
+      // Qwen Code names a Streamable HTTP address `httpUrl`; a `url` with no type is SSE to it.
+      [`${HOME}/.qwen/settings.json`]: {
+        $version: 4,
+        mcpServers: {
+          deepwiki: { httpUrl: 'https://mcp.deepwiki.com/mcp', url: 'https://mcp.deepwiki.com/sse' },
+          linear: { url: 'https://mcp.linear.app/sse' },
+        },
+      },
       // Codex's config.toml, as parsed: its dotted server name needs EnvRouter's own, and its variables are passed by name.
       [`${HOME}/.codex/config.toml`]: {
         model: 'gpt-5',
@@ -587,11 +595,14 @@ const validate = (cfg: ConfigState) => {
 /** `mcp_import::is_entry`: something with a `command` or a `url`. */
 const isEntry = (v: unknown) => {
   const e = obj(v)
-  return Boolean(e && (has(e, 'command') || has(e, 'url')))
+  return Boolean(e && (has(e, 'command') || has(e, 'url') || has(e, 'httpUrl')))
 }
 
+/** What a `url` with no `type` is: SSE to Qwen Code, Streamable HTTP everywhere else. */
+type UntypedUrl = 'http' | 'sse'
+
 /** `mcp_import::parse_entry`. Numbers and flags become text; anything else EnvRouter can't represent drops the entry. */
-const parseEntry = (value: unknown): McpServer | null => {
+const parseEntry = (value: unknown, untypedUrl: UntypedUrl = 'http'): McpServer | null => {
   const entry = obj(value)
   if (!entry) return null
   const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : null)
@@ -607,8 +618,12 @@ const parseEntry = (value: unknown): McpServer | null => {
     }
     return out
   }
+  const given = (key: string) => entry[key] !== undefined && entry[key] !== null
+  if (['cwd', 'authProviderType', 'tcp'].some(given)) return null
   const kind = typeof entry.type === 'string' ? entry.type : null
-  if (typeof entry.command === 'string') {
+  // Qwen Code takes `httpUrl` ahead of `url` and `command`. Elsewhere it counts only on its own.
+  const httpUrl = typeof entry.httpUrl === 'string' && (untypedUrl === 'sse' || (!given('url') && !given('command'))) ? entry.httpUrl : null
+  if (typeof entry.command === 'string' && httpUrl === null) {
     if (kind !== null && kind !== 'stdio' && kind !== 'local') return null
     let args: string[] = []
     if (Array.isArray(entry.args)) {
@@ -619,14 +634,17 @@ const parseEntry = (value: unknown): McpServer | null => {
     const env = strings(entry.env)
     return env && { transport: 'stdio', command: entry.command, args, env }
   }
-  if (typeof entry.url !== 'string') return null
+  const url = httpUrl ?? (typeof entry.url === 'string' ? entry.url : null)
+  if (url === null) return null
   // A server that signs in with its own OAuth client or a headers helper couldn't connect without it.
   if (Object.entries(entry).some(([key, v]) => (key.startsWith('oauth') || key === 'headersHelper') && v !== null && v !== undefined)) return null
   const headers = strings(entry.headers)
   if (!headers) return null
-  if (kind === null || kind === 'http' || kind === 'streamable-http') return { transport: 'http', url: entry.url, headers }
-  if (kind === 'sse') return { transport: 'sse', url: entry.url, headers }
-  return kind === 'ws' ? { transport: 'ws', url: entry.url, headers } : null
+  if (kind === null && httpUrl === null && untypedUrl === 'sse') return { transport: 'sse', url, headers }
+  if (kind === null || kind === 'http' || kind === 'streamable-http') return { transport: 'http', url, headers }
+  if (httpUrl !== null) return null
+  if (kind === 'sse') return { transport: 'sse', url, headers }
+  return kind === 'ws' ? { transport: 'ws', url, headers } : null
 }
 
 const isTomlEntry = (v: unknown) => {
@@ -828,7 +846,7 @@ const readServers = (path: string, dialect: McpDialect): [string, McpServer][] =
     const t = obj(table)
     return t
       ? sorted(t).flatMap(([name, entry]): [string, McpServer][] => {
-          const server = parseEntry(entry)
+          const server = parseEntry(entry, dialect === 'qwen' ? 'sse' : 'http')
           return server ? [[name, server]] : []
         })
       : []

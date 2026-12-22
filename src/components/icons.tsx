@@ -33,7 +33,7 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react'
-import { type SimpleIcon, siClaude, siGithubcopilot } from 'simple-icons'
+import { type SimpleIcon, siClaude, siGithubcopilot, siQwen } from 'simple-icons'
 import { toolByCommand } from '../lib/tools'
 import type { McpServer } from '../lib/types'
 
@@ -84,6 +84,7 @@ export function TransportIcon({ transport, size = 14 }: { transport: McpServer['
 const MARKS = new Map<string, SimpleIcon>([
   ['claude', siClaude],
   ['copilot', siGithubcopilot],
+  ['qwen', siQwen],
 ])
 
 /** An agent's logo, or a generic bot for one added by hand or whose registry entry names no mark, or one drawn here. */

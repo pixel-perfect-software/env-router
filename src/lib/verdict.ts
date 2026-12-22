@@ -104,7 +104,11 @@ export function verdictOf(
           action: openable ? { kind: 'openFile', path: openable.file } : undefined,
         }
       }
-      const managed = check.mcpManagedBy && `its MCP servers are off because ${tildify(check.mcpManagedBy, home)} manages them on this machine`
+      // An admin's file or a variable the user set: either turns the profile's MCP servers off.
+      const off = check.mcpManagedBy
+        ? `${tildify(check.mcpManagedBy, home)} manages them on this machine`
+        : check.mcpSetBy && `this terminal sets ${check.mcpSetBy}`
+      const mcpOff = off && `its MCP servers are off because ${off}`
       // Loading the profile's MCP servers is routing too, even with the agent's own config.
       if (!check.envVar && check.mcp.length > 0) {
         return {
@@ -120,8 +124,8 @@ export function verdictOf(
         return {
           tone: 'warn',
           headline: `Owned by ${check.profile}`,
-          note: managed
-            ? `${check.profile} doesn't set ${tool}, and ${managed}.`
+          note: mcpOff
+            ? `${check.profile} doesn't set ${tool}, and ${mcpOff}.`
             : `${check.profile} doesn't set ${tool}, so it uses its default config here.`,
           values,
           action,
@@ -138,13 +142,13 @@ export function verdictOf(
           tone: 'warn',
           headline: `Routed to ${check.profile}`,
           // What to do comes first, so a short window's one-line note still says it.
-          note: `Unset ${listOf(check.loginOverrides)} to use the login in ${tildify(check.value, home)}: new ${name} windows set ${first}, and ${tool} signs in with it.${managed ? ` Also, ${managed}.` : ''}`,
+          note: `Unset ${listOf(check.loginOverrides)} to use the login in ${tildify(check.value, home)}: new ${name} windows set ${first}, and ${tool} signs in with it.${mcpOff ? ` Also, ${mcpOff}.` : ''}`,
           values: account,
           action: { kind: 'recheck' },
         }
       }
-      if (managed)
-        return { tone: 'ok', headline: `Routed to ${check.profile}`, note: `${check.profile} sets ${tool}'s config, but ${managed}.`, values }
+      if (mcpOff)
+        return { tone: 'ok', headline: `Routed to ${check.profile}`, note: `${check.profile} sets ${tool}'s config, but ${mcpOff}.`, values }
       return { tone: 'ok', headline: `Routed to ${check.profile}`, values }
     }
     case 'shadowedByShell': {
