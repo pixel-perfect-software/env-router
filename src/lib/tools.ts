@@ -92,7 +92,9 @@
 //   `qwen mcp list` shows injected servers with no source and starts each one; `qwen mcp remove` says
 //   "not found". Qwen expands `$VAR` and `${VAR}` in every string of a settings file, has no
 //   `:-` defaults there and leaves an unset variable as literal text (a project `.mcp.json` differs:
-//   it takes `${VAR:-default}` and leaves a bare `$VAR`). A settings version above the 4 we write
+//   it takes `${VAR:-default}` and leaves a bare `$VAR`), so a stdio server with a `$` in its values
+//   goes through the helper. Qwen reads `.mcp.json` as Claude's format, and Import already reads it
+//   as Claude's, so it isn't in `mcpFiles` here. A settings version above the 4 we write
 //   might make Qwen migrate and rewrite the file, which the next save overwrites: re-check on each
 //   release. `ide` is null: the VS Code companion runs its bundled `cli.js` with no wrapper setting.
 //   The launcher relaunches only after an update and prefers its own entry, so it can't loop back

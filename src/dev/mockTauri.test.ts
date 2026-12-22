@@ -89,13 +89,14 @@ describe('import', () => {
     expect(fewer.flatMap((c) => c.sources)).not.toContain('/Users/sam/.claude-work/.claude.json')
   })
 
-  it("reads Qwen Code's httpUrl as HTTP, ahead of url, and an untyped url as SSE", async () => {
+  it("reads Qwen Code's httpUrl as HTTP, ahead of url, an untyped url as SSE, and $NAME as a reference", async () => {
     const call = await boot('?scenario=mcp')
     const found = await call<ImportCandidate[]>('import_candidates', { payload: await call('get_config') })
     const qwen = found.filter((c) => c.sources.includes('/Users/sam/.qwen/settings.json'))
     expect(qwen.map((c) => [c.name, c.server])).toEqual([
       ['deepwiki', { transport: 'http', url: 'https://mcp.deepwiki.com/mcp', headers: {} }],
-      ['linear', { transport: 'sse', url: 'https://mcp.linear.app/sse', headers: {} }],
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a reference, as the library keeps it
+      ['linear', { transport: 'sse', url: 'https://mcp.linear.app/sse', headers: { 'X-Team': '${LINEAR_TEAM}' } }],
     ])
   })
 })

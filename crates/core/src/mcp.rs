@@ -724,7 +724,7 @@ fn agent_secret_ids(server: &McpServer) -> Vec<String> {
 }
 
 /// How an agent starts one stdio server: the server's own command, or the helper's `exec` when it
-/// needs a secret.
+/// needs a secret or the agent wouldn't fill in its variables as Claude Code does.
 struct StdioRun {
     command: String,
     args: Vec<String>,
@@ -736,12 +736,13 @@ struct StdioRun {
 
 /// What an agent runs for a stdio server, and the [`StdioSpec`] the helper reads when that is
 /// the helper's `exec` of `spec_file`. A server that needs no secret keeps its real command, so an
-/// allowlist that names it still matches.
+/// allowlist that names it still matches, unless the dialect asks for the helper (`launched`).
 fn stdio_run(
     name: &str,
     command: &str,
     args: &[McpValue],
     env: &BTreeMap<String, McpValue>,
+    launched: bool,
     home: &Path,
     spec_file: &Path,
 ) -> (StdioRun, Option<StdioSpec>) {
@@ -750,7 +751,7 @@ fn stdio_run(
         .iter()
         .chain(env.values())
         .any(|v| v.secret_id().is_some());
-    if needs_secret {
+    if launched || needs_secret {
         let spec = StdioSpec {
             server: name.to_owned(),
             home: home.display().to_string(),
@@ -781,7 +782,9 @@ fn stdio_run(
 
 /// One server as an entry of Qwen's settings file, with the stdio spec it needs. Only what
 /// Qwen reads as we mean it is written: no `trust`, `timeout`, `cwd` or `includeTools`. Qwen
-/// expands `${VAR}` itself, so a remote server's secret header is left as that.
+/// expands `${VAR}` itself, so a remote server's secret header is left as that. In a stdio
+/// server's plain values it would also expand a bare `$VAR`, and leave `${VAR:-default}` as text, so
+/// one with a `$` in it goes through the helper, which reads them as Claude Code does.
 fn qwen_entry(
     name: &str,
     server: &McpServer,
@@ -791,7 +794,12 @@ fn qwen_entry(
 ) -> (Value, Option<StdioSpec>) {
     let (mut entry, spec) = match server {
         McpServer::Stdio { command, args, env } => {
-            let (mut run, spec) = stdio_run(name, command, args, env, home, spec_file);
+            let expands = command.contains('$')
+                || args
+                    .iter()
+                    .chain(env.values())
+                    .any(|value| matches!(value, McpValue::Plain(text) if text.contains('$')));
+            let (mut run, spec) = stdio_run(name, command, args, env, expands, home, spec_file);
             // Named one by one, in case Qwen doesn't hand a server its whole environment.
             run.env.extend(
                 run.passed
@@ -826,7 +834,7 @@ fn server_file(
 ) -> (Value, Option<StdioSpec>) {
     let (mut entry, spec) = match server {
         McpServer::Stdio { command, args, env } => {
-            let (mut run, spec) = stdio_run(name, command, args, env, home, spec_file);
+            let (mut run, spec) = stdio_run(name, command, args, env, false, home, spec_file);
             // Copilot hands a server only `PATH`, and fills in `${VAR}` in its env; Claude hands
             // over its whole environment.
             if dialect == McpDialect::Copilot {
@@ -887,7 +895,7 @@ fn codex_table(
     let mut spec = None;
     match server {
         McpServer::Stdio { command, args, env } => {
-            let (run, stdio_spec) = stdio_run(name, command, args, env, home, spec_file);
+            let (run, stdio_spec) = stdio_run(name, command, args, env, false, home, spec_file);
             spec = stdio_spec;
             fields.push(("command", toml_str(&run.command)));
             if !run.args.is_empty() {
@@ -1697,9 +1705,20 @@ mod tests {
                 headers: BTreeMap::new(),
             },
         );
-        config.profiles[0]
-            .mcp_servers
-            .insert("old".into(), McpUse::default());
+        // No secret, but Qwen has no `:-` defaults, so the helper fills this in.
+        config.mcp_servers.insert(
+            "web".into(),
+            McpServer::Stdio {
+                command: "web-mcp".into(),
+                args: vec![McpValue::Plain("--port=${PORT:-3000}".into())],
+                env: BTreeMap::new(),
+            },
+        );
+        for name in ["old", "web"] {
+            config.profiles[0]
+                .mcp_servers
+                .insert(name.into(), McpUse::default());
+        }
         config.agents = BTreeMap::from([(
             "qwen".into(),
             AgentDef {
@@ -1719,7 +1738,8 @@ mod tests {
             [
                 "work/qwen/launch.json",
                 "work/qwen/settings.json",
-                "work/qwen/stdio/github.json"
+                "work/qwen/stdio/github.json",
+                "work/qwen/stdio/web.json"
             ]
         );
         let settings: Value = serde_json::from_str(&files["work/qwen/settings.json"]).unwrap();
@@ -1739,6 +1759,11 @@ mod tests {
                         "headers": { "Authorization": "${ENVROUTER_SECRET_9B2C}" },
                     },
                     "old": { "url": "https://example.com/sse", "headers": {} },
+                    "web": {
+                        "command": "/home/me/.envrouter/bin/envrouter-keychain",
+                        "args": ["exec", "/home/me/.envrouter/mcp/work/qwen/stdio/web.json"],
+                        "env": { "PORT": "${PORT}" },
+                    },
                 },
             })
         );

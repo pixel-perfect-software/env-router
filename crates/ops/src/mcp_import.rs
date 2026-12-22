@@ -2,9 +2,9 @@
 //! each agent's own files where its descriptor says they are (its config folder, by default and
 //! as each profile sets it, and the project files in each trigger folder), and never writes them.
 //! Claude, Copilot and Qwen keep theirs in JSON and Codex in TOML (`mcp_servers`), which is why
-//! `toml` is a dependency here and nowhere near the shim. Claude and Qwen both read `.mcp.json` but
-//! disagree on a `url` with no `type`, so such an entry can show as two candidates. It also reads servers from JSON or TOML pasted into
-//! the window, such as a README's snippet.
+//! `toml` is a dependency here and nowhere near the shim. Qwen reads `.mcp.json` too, but as
+//! Claude's format, so it's read once, as Claude's. It also reads servers from JSON or TOML pasted
+//! into the window, such as a README's snippet.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -128,7 +128,7 @@ pub fn parse_pasted(text: &str) -> std::result::Result<Pasted, String> {
 
 fn pasted_json(json: &Value) -> std::result::Result<Pasted, String> {
     if is_entry(json) {
-        let server = parse_entry(json, UntypedUrl::Http).ok_or(LONE_SERVER_UNUSABLE)?;
+        let server = parse_entry(json, Shape::Shared).ok_or(LONE_SERVER_UNUSABLE)?;
         return Ok(lone(server));
     }
     let table = [
@@ -143,7 +143,7 @@ fn pasted_json(json: &Value) -> std::result::Result<Pasted, String> {
     pasted_of(
         table
             .iter()
-            .map(|(name, entry)| (name.clone(), parse_entry(entry, UntypedUrl::Http))),
+            .map(|(name, entry)| (name.clone(), parse_entry(entry, Shape::Shared))),
     )
 }
 
@@ -264,16 +264,16 @@ fn json_servers(text: &str, dialect: McpDialect) -> Vec<(String, McpServer)> {
             tables.extend(projects.values().map(|project| &project["mcpServers"]));
         }
     }
-    let untyped_url = if dialect == McpDialect::Qwen {
-        UntypedUrl::Sse
+    let shape = if dialect == McpDialect::Qwen {
+        Shape::Qwen
     } else {
-        UntypedUrl::Http
+        Shape::Shared
     };
     tables
         .into_iter()
         .filter_map(Value::as_object)
         .flat_map(|table| table.iter())
-        .filter_map(|(name, entry)| Some((name.clone(), parse_entry(entry, untyped_url)?)))
+        .filter_map(|(name, entry)| Some((name.clone(), parse_entry(entry, shape)?)))
         .collect()
 }
 
@@ -291,22 +291,51 @@ fn toml_servers(text: &str) -> Vec<(String, McpServer)> {
         .collect()
 }
 
-/// What a `url` with no `type` is: Streamable HTTP to Claude, Copilot and a pasted snippet, SSE to
-/// Qwen Code, which names a Streamable HTTP server's address `httpUrl`.
+/// How an `mcpServers` entry reads where the agents differ.
 #[derive(Clone, Copy, PartialEq)]
-enum UntypedUrl {
-    Http,
-    Sse,
+enum Shape {
+    /// Claude's, Copilot's and a pasted snippet's: a `url` with no `type` is Streamable HTTP.
+    Shared,
+    /// Qwen Code's settings: Streamable HTTP is `httpUrl`, a `url` with no `type` is SSE, a server
+    /// runs in its `cwd`, and a bare `$NAME` is a reference like `${NAME}`.
+    Qwen,
+}
+
+/// `text` with every bare `$NAME` written `${NAME}`, the one form of a reference EnvRouter and the
+/// other agents know.
+fn braced(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('$') {
+        let after = &rest[at + 1..];
+        let end = after
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .unwrap_or(after.len());
+        let name = &after[..end];
+        out.push_str(&rest[..at]);
+        if config::is_env_var_name(name) {
+            out.push_str(&format!("${{{name}}}"));
+        } else {
+            out.push('$');
+            out.push_str(name);
+        }
+        rest = &after[end..];
+    }
+    out + rest
 }
 
 /// One `mcpServers` entry in the shape Claude, Copilot and Qwen share. Anything EnvRouter can't
-/// represent is skipped rather than imported half right: how the server signs in, where it runs
-/// (`cwd`), and Qwen's `authProviderType` and `tcp`. Its tool filters, `trust` and `timeout`
-/// aren't carried.
-fn parse_entry(entry: &Value, untyped_url: UntypedUrl) -> Option<McpServer> {
+/// represent is skipped rather than imported half right: how the server signs in, and Qwen's
+/// `cwd`, `authProviderType` and `tcp` (Claude ignores a `cwd`, so there it changes nothing). Tool
+/// filters, `trust` and `timeout` aren't carried.
+fn parse_entry(entry: &Value, shape: Shape) -> Option<McpServer> {
+    let written = |text: &str| match shape {
+        Shape::Qwen => braced(text),
+        Shape::Shared => text.to_owned(),
+    };
     // READMEs write `"--port", 3000` and `"DEBUG": true`; agents pass them on as text.
     let text = |value: &Value| match value {
-        Value::String(text) => Some(text.clone()),
+        Value::String(text) => Some(written(text)),
         Value::Number(number) => Some(number.to_string()),
         Value::Bool(flag) => Some(flag.to_string()),
         _ => None,
@@ -321,18 +350,18 @@ fn parse_entry(entry: &Value, untyped_url: UntypedUrl) -> Option<McpServer> {
             _ => None,
         }
     };
-    if ["cwd", "authProviderType", "tcp"]
-        .iter()
-        .any(|key| !entry[key].is_null())
+    if (shape == Shape::Qwen && !entry["cwd"].is_null())
+        || !entry["authProviderType"].is_null()
+        || !entry["tcp"].is_null()
     {
         return None;
     }
     let kind = entry["type"].as_str();
     // Qwen Code takes `httpUrl` ahead of `url` and `command`. No other agent uses the key, so
     // elsewhere it counts only on its own, as in a pasted snippet.
-    let http_url = entry["httpUrl"].as_str().filter(|_| {
-        untyped_url == UntypedUrl::Sse || (entry["url"].is_null() && entry["command"].is_null())
-    });
+    let http_url = entry["httpUrl"]
+        .as_str()
+        .filter(|_| shape == Shape::Qwen || (entry["url"].is_null() && entry["command"].is_null()));
     if let (Some(command), None) = (entry["command"].as_str(), http_url) {
         if !matches!(kind, None | Some("stdio" | "local")) {
             return None;
@@ -346,12 +375,12 @@ fn parse_entry(entry: &Value, untyped_url: UntypedUrl) -> Option<McpServer> {
             _ => return None,
         };
         return Some(McpServer::Stdio {
-            command: command.to_string(),
+            command: written(command),
             args,
             env: strings(&entry["env"])?,
         });
     }
-    let url = http_url.or_else(|| entry["url"].as_str())?.to_string();
+    let url = written(http_url.or_else(|| entry["url"].as_str())?);
     // A pre-registered OAuth client (Claude's `oauth`, Copilot's `oauthClientId` and the like) or
     // a headers helper is how the server signs in; without it the import couldn't connect.
     let signs_in_itself = entry.as_object()?.iter().any(|(key, value)| {
@@ -362,9 +391,7 @@ fn parse_entry(entry: &Value, untyped_url: UntypedUrl) -> Option<McpServer> {
     }
     let headers = strings(&entry["headers"])?;
     match kind {
-        None if http_url.is_none() && untyped_url == UntypedUrl::Sse => {
-            Some(McpServer::Sse { url, headers })
-        }
+        None if http_url.is_none() && shape == Shape::Qwen => Some(McpServer::Sse { url, headers }),
         Some("http" | "streamable-http") | None => Some(McpServer::Http { url, headers }),
         Some("sse") if http_url.is_none() => Some(McpServer::Sse { url, headers }),
         Some("ws") if http_url.is_none() => Some(McpServer::Ws { url, headers }),
@@ -535,6 +562,11 @@ mod tests {
         // Qwen Code's Streamable HTTP, as its READMEs write it.
         let qwen = parse_pasted(r#"{"mcpServers":{"q":{"httpUrl":"https://q/mcp"}}}"#).unwrap();
         assert!(matches!(qwen.servers[0].server, McpServer::Http { .. }));
+        // Claude ignores a `cwd`, so its entry still pastes.
+        let placed = parse_pasted(r#"{"command":"npx","args":["$HOME"],"cwd":"/p"}"#).unwrap();
+        assert!(
+            matches!(&placed.servers[0].server, McpServer::Stdio { args, .. } if args[..] == [McpValue::Plain("$HOME".into())])
+        );
     }
 
     #[test]
@@ -763,7 +795,8 @@ mod tests {
                 "untyped": { "url": "https://s/sse" },
                 "typed": { "type": "http", "url": "https://t/mcp" },
                 "elsewhere": { "command": "npx", "cwd": "/p" },
-                "google": { "httpUrl": "https://g/mcp", "authProviderType": "google_credentials" }
+                "google": { "httpUrl": "https://g/mcp", "authProviderType": "google_credentials" },
+                "bearer": { "httpUrl": "https://b/mcp", "headers": { "Authorization": "Bearer $B_KEY" } }
             } }"#,
         )
         .unwrap();
@@ -791,9 +824,18 @@ mod tests {
             url: "https://s/sse".into(),
             headers: headers(),
         };
+        // Qwen's bare `$B_KEY`, in the one form the library and the other agents read.
+        let bearer = McpServer::Http {
+            url: "https://b/mcp".into(),
+            headers: BTreeMap::from([(
+                "Authorization".into(),
+                McpValue::Plain("Bearer ${B_KEY}".into()),
+            )]),
+        };
         assert_eq!(
             found,
             [
+                ("bearer".into(), bearer),
                 ("streamable".into(), http("https://h/mcp")),
                 ("typed".into(), http("https://t/mcp")),
                 ("untyped".into(), sse),
@@ -807,13 +849,13 @@ mod tests {
             serde_json::from_str(r#"{ "type": "local", "command": "npx", "tools": ["*"] }"#)
                 .unwrap();
         assert!(matches!(
-            parse_entry(&entry, UntypedUrl::Http),
+            parse_entry(&entry, Shape::Shared),
             Some(McpServer::Stdio { .. })
         ));
         let bad: Value =
             serde_json::from_str(r#"{ "command": "npx", "env": { "N": { "nested": 1 } } }"#)
                 .unwrap();
-        assert_eq!(parse_entry(&bad, UntypedUrl::Http), None);
+        assert_eq!(parse_entry(&bad, Shape::Shared), None);
     }
 
     fn codex_config() -> ConfigState {

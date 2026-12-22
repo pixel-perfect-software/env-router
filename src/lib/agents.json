@@ -121,7 +121,7 @@
       "skipIfPresent": ["/Library/Application Support/QwenCode/system-defaults.json", "/etc/qwen-code/system-defaults.json"],
       "skipIfSet": ["QWEN_CODE_SYSTEM_DEFAULTS_PATH", "QWEN_CODE_SYSTEM_SETTINGS_PATH"]
     },
-    "mcpFiles": { "userFile": "settings.json", "defaultDir": "~/.qwen", "projectFiles": [".qwen/settings.json", ".mcp.json"] },
+    "mcpFiles": { "userFile": "settings.json", "defaultDir": "~/.qwen", "projectFiles": [".qwen/settings.json"] },
     "note": "A provider key set in your shell, ~/.qwen/.env or ~/.env is used ahead of the one saved in this folder's settings; updates install into the folder of the profile they run in; and with tools.executionSandbox on, Qwen won't start in a folder with MCP servers."
   }
 ]
