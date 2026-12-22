@@ -570,7 +570,14 @@ Parked.
     anomalyco/opencode#58214). Decided on 2026-10-26: wait for it and add OpenCode as a full agent
     then, rather than amend PRODUCT.md's rule for an MCP-only one (Parked).
 13. **#168: Qwen Code** with `QWEN_HOME`, injected through `QWEN_CODE_SYSTEM_DEFAULTS_PATH`, with
-    `skipIfPresent` for an admin's defaults file.
+    `skipIfPresent` for an admin's defaults file. Built (`CONFIG_VERSION` 9): the profile's servers
+    go into one settings file that the shim names in a variable (`configVar`), `skipIfSet` and
+    `skipIfPresent` leave Qwen alone where that would replace your file or an admin's, and Import,
+    Paste and Check Folder read it. Qwen's behaviour was checked against 0.31.0's source. Not
+    verified: a real run of Qwen Code. Follow-ups: `@qwen-code/qwen-code-next`, which uses other
+    variables; a Check Folder warning for `tools.executionSandbox`, with which Qwen won't start in a
+    folder with MCP servers; and Windows' `C:\ProgramData\qwen-code\system-defaults.json` in
+    `skipIfPresent`, with M7.
 14. **#169: PRODUCT.md records M4's decisions:** the agents, the features every competitor has,
     and the OAuth-clients shelf closed as won't-do. Decided on 2026-10-26: EnvRouter's features are
     about local configs, so export and import of profiles fits (M5, issue 9), while usage display,

@@ -85,6 +85,7 @@ describe('verdictOf', () => {
       value: `${HOME}/.claude-work`,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: null,
@@ -109,6 +110,7 @@ describe('verdictOf', () => {
       value: `${HOME}/.copilot-work`,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: ['GH_TOKEN', 'GITHUB_TOKEN'],
       viaAlias: null,
@@ -139,6 +141,7 @@ describe('verdictOf', () => {
       value: null,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: null,
@@ -163,6 +166,7 @@ describe('verdictOf', () => {
       value: `${HOME}/.claude-work`,
       mcp: ['github'],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [
         { server: 'github', file: '/Volumes/dots/.codex/config.toml', openable: false },
         { server: 'linear', file: '/Volumes/dots/.codex/config.toml', openable: false },
@@ -191,6 +195,7 @@ describe('verdictOf', () => {
       value: null,
       mcp: ['github'],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [{ server: 'github', file: '/opt/repo/.codex/config.toml', openable: false }],
       loginOverrides: [],
       viaAlias: null,
@@ -214,6 +219,7 @@ describe('verdictOf', () => {
       value: `${HOME}/.claude-work`,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: 'claude --model opus',
@@ -234,6 +240,7 @@ describe('verdictOf', () => {
       value: null,
       mcp: [],
       mcpManagedBy: managed,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: null,
@@ -248,6 +255,32 @@ describe('verdictOf', () => {
     expect(routed.note).toBe(`Work sets claude's config, but its MCP servers are off because ${managed} manages them on this machine.`)
   })
 
+  it("says the profile's MCP servers are off when the terminal sets the variable that would carry them", () => {
+    const v = verdictOf(
+      {
+        status: 'routed',
+        profile: 'Work',
+        profileId: 'p2',
+        envVar: 'QWEN_HOME',
+        value: `${HOME}/.qwen-work`,
+        mcp: [],
+        mcpManagedBy: null,
+        mcpSetBy: 'QWEN_CODE_SYSTEM_DEFAULTS_PATH',
+        mcpClashes: [],
+        loginOverrides: [],
+        viaAlias: null,
+        real: '/opt/bin/qwen',
+      },
+      zsh(true),
+      'qwen',
+      true,
+      SHIMS,
+      HOME,
+    )
+    expect(v.tone).toBe('ok')
+    expect(v.note).toBe("Work sets qwen's config, but its MCP servers are off because this terminal sets QWEN_CODE_SYSTEM_DEFAULTS_PATH.")
+  })
+
   it('says a profile owns the folder but leaves the agent alone, when it sets neither config nor servers', () => {
     const v = verdict({
       status: 'routed',
@@ -257,6 +290,7 @@ describe('verdictOf', () => {
       value: null,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: null,
@@ -276,6 +310,7 @@ describe('verdictOf', () => {
       value: null,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: null,
@@ -298,6 +333,7 @@ describe('verdictOf', () => {
       value: null,
       mcp: [],
       mcpManagedBy: null,
+      mcpSetBy: null,
       mcpClashes: [],
       loginOverrides: [],
       viaAlias: null,

@@ -49,7 +49,7 @@ pub fn login_overrides(command: &str) -> Vec<String> {
 /// An agent it already names keeps what it has: the window rewrites those from its own registry
 /// on every save, and a CLI a release apart from the app mustn't undo that with its older (or
 /// newer) copy. Except that it gains the registry's skip rules it lacks (`skipAnyArgs`,
-/// `skipSubcommands`, `skipIfPresent`): each only turns injection off for a run it would break,
+/// `skipSubcommands`, `skipIfPresent`, `skipIfSet`): each only turns injection off for a run it would break,
 /// and without this a machine with no window would never see one a release adds. The same goes
 /// for the options it reads ahead of a subcommand (`optionsBeforeSubcommand`): a null one
 /// becomes the registry's, and its lists gain the entries they lack. And in a config
@@ -72,6 +72,7 @@ pub fn with_agents(mut config: ConfigState) -> ConfigState {
                         add_missing(&mut mcp.skip_any_args, known.skip_any_args);
                         add_missing(&mut mcp.skip_subcommands, known.skip_subcommands);
                         add_missing(&mut mcp.skip_if_present, known.skip_if_present);
+                        add_missing(&mut mcp.skip_if_set, known.skip_if_set);
                         if let Some(theirs) = known.options_before_subcommand {
                             let ours = mcp
                                 .options_before_subcommand
@@ -181,12 +182,17 @@ mod tests {
         let mcp = old.mcp.as_mut().unwrap();
         mcp.skip_if_present.clear();
         mcp.skip_subcommands = vec!["mine".into()];
+        // Claude has no such rule, so Qwen's entry is the one to strip for it.
+        let qwen = registry.iter().find(|a| a.command == "qwen").unwrap();
+        let mut old_qwen = qwen.def.clone();
+        old_qwen.mcp.as_mut().unwrap().skip_if_set.clear();
         let config = ConfigState {
-            agents: [("claude".to_string(), old)].into(),
+            agents: [("claude".to_string(), old), ("qwen".to_string(), old_qwen)].into(),
             ..ConfigState::default()
         };
 
         let filled = with_agents(config);
+        assert_eq!(filled.agents["qwen"], qwen.def);
         let mcp = filled.agents["claude"].mcp.as_ref().unwrap();
         assert_eq!(mcp.skip_if_present, known.skip_if_present);
         assert!(mcp
@@ -276,6 +282,29 @@ mod tests {
                 .to_vec(),
                 take_many: ["-i", "--image"].map(String::from).to_vec(),
             })
+        );
+    }
+
+    /// The files and variables that turn Qwen's injection off: the variable EnvRouter sets replaces
+    /// the admin's defaults file, or the user's own. Change these only after checking a release.
+    #[test]
+    fn qwen_skips_injection_where_its_variable_would_replace_a_file_of_someone_elses() {
+        let registry = known();
+        let qwen = registry.iter().find(|a| a.command == "qwen").unwrap();
+        let mcp = qwen.def.mcp.as_ref().unwrap();
+        assert_eq!(
+            mcp.skip_if_present,
+            [
+                "/Library/Application Support/QwenCode/system-defaults.json",
+                "/etc/qwen-code/system-defaults.json",
+            ]
+        );
+        assert_eq!(
+            mcp.skip_if_set,
+            [
+                "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+                "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+            ]
         );
     }
 
@@ -382,7 +411,7 @@ mod tests {
             .find(|a| a.command == "claude")
             .unwrap()
             .def;
-        saved.mcp.as_mut().unwrap().config_arg = "--other-config=".into();
+        saved.mcp.as_mut().unwrap().config_arg = Some("--other-config=".into());
         config.agents.insert("claude".into(), saved.clone());
 
         let filled = with_agents(config);

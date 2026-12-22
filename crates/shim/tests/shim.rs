@@ -546,6 +546,91 @@ fn skips_mcp_injection_when_asked() {
     assert!(stdout(&output).ends_with(" 1 x\n"), "{}", stdout(&output));
 }
 
+/// A profile's Qwen Code, with the manifest and file a save renders for it.
+fn qwen_fixture() -> (Fixture, PathBuf) {
+    let config = CONFIG.replace(
+        "\n}",
+        r#",
+  "agents": { "qwen": { "mcp": { "dialect": "qwen", "configVar": "QWEN_CODE_SYSTEM_DEFAULTS_PATH" } } }
+}"#,
+    );
+    let f = Fixture::new(Some(&config));
+    symlink(SHIM, f.shims.join("qwen")).unwrap();
+    write_executable(
+        &f.real_bin.join("qwen"),
+        "#!/bin/sh\necho \"${QWEN_CODE_SYSTEM_DEFAULTS_PATH-unset} $*\"\n",
+    );
+    let dir = f.home.join(".envrouter/mcp/2/qwen");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("settings.json");
+    fs::write(&file, "{}").unwrap();
+    let launch = serde_json::json!({
+        "configVar": { "name": "QWEN_CODE_SYSTEM_DEFAULTS_PATH", "file": file.display().to_string() },
+        "skipIfSet": ["QWEN_CODE_SYSTEM_DEFAULTS_PATH"],
+        "servers": [{ "name": "fs", "args": [] }],
+    });
+    fs::write(dir.join("launch.json"), launch.to_string()).unwrap();
+    (f, file)
+}
+
+fn run_qwen(f: &Fixture, cwd: &str, env: &[(&str, &str)]) -> Output {
+    Command::new(f.shims.join("qwen"))
+        .arg("x")
+        .current_dir(f.home.join(cwd))
+        .env("HOME", &f.home)
+        .env("PATH", f.default_path())
+        .env_remove("QWEN_CODE_SYSTEM_DEFAULTS_PATH")
+        .env_remove("ENVROUTER_EXPLAIN")
+        .env_remove("ENVROUTER_MCP")
+        .envs(env.iter().copied())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn hands_an_agent_its_servers_in_a_variable_unless_the_user_set_it() {
+    let (f, file) = qwen_fixture();
+    let output = run_qwen(&f, "dev/work/app", &[]);
+    assert_eq!(stdout(&output), format!("{} x\n", file.display()));
+    assert_eq!(stderr(&output), "");
+
+    let mine = [("QWEN_CODE_SYSTEM_DEFAULTS_PATH", "/mine.json")];
+    let output = run_qwen(&f, "dev/work/app", &mine);
+    assert_eq!(stdout(&output), "/mine.json x\n");
+    assert_eq!(
+        stderr(&output),
+        "envrouter: QWEN_CODE_SYSTEM_DEFAULTS_PATH is set, so qwen runs without the profile's MCP servers.\n"
+    );
+
+    let output = run_qwen(&f, "dev/work/app", &[mine[0], ("ENVROUTER_EXPLAIN", "1")]);
+    let explanation: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(explanation["mcpSetBy"], "QWEN_CODE_SYSTEM_DEFAULTS_PATH");
+    assert_eq!(explanation["mcpManagedBy"], serde_json::Value::Null);
+
+    // A file that's gone isn't named to the agent.
+    fs::remove_file(&file).unwrap();
+    let output = run_qwen(&f, "dev/work/app", &[]);
+    assert_eq!(stdout(&output), "unset x\n");
+    assert!(
+        stderr(&output).contains("is missing"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn drops_an_inherited_variable_of_its_own_in_a_folder_without_servers() {
+    let (f, file) = qwen_fixture();
+    let inherited = file.display().to_string();
+    let output = run_qwen(
+        &f,
+        "elsewhere",
+        &[("QWEN_CODE_SYSTEM_DEFAULTS_PATH", &inherited)],
+    );
+    assert_eq!(stdout(&output), "unset x\n");
+    assert_eq!(stderr(&output), "");
+}
+
 /// Claude Code exits at startup when it's given servers on a machine with an enterprise
 /// `managed-mcp.json`, so while such a file exists the run gets none, with one warning.
 #[test]

@@ -259,7 +259,7 @@ fn project_files(
     };
     match dialect {
         McpDialect::Codex => codex_project_files(folder, user, agent_home, files),
-        McpDialect::Claude | McpDialect::Copilot => Vec::new(),
+        McpDialect::Claude | McpDialect::Copilot | McpDialect::Qwen => Vec::new(),
     }
 }
 

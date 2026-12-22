@@ -1,1 +1,1 @@
-{ "claude": ["stdio", "http", "sse", "ws"], "copilot": ["stdio", "http", "sse"], "codex": ["stdio", "http"] }
+{ "claude": ["stdio", "http", "sse", "ws"], "copilot": ["stdio", "http", "sse"], "codex": ["stdio", "http"], "qwen": ["stdio", "http", "sse"] }

@@ -195,6 +195,7 @@ const routed: FolderCheck = {
   value: null,
   mcp: [],
   mcpManagedBy: null,
+  mcpSetBy: null,
   mcpClashes: [],
   loginOverrides: [],
   viaAlias: null,

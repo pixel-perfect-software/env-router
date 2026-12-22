@@ -24,5 +24,6 @@ pub const MCP_VAR: &str = "ENVROUTER_MCP";
 
 /// The variables someone sets in a terminal that change what the shim does. The app's folder
 /// check hands each to the shim's explain step as the checked shell exports it, so a new one
-/// belongs here too.
+/// belongs here too. An agent's `skipIfSet` variables are handed on the same way, from its
+/// descriptor.
 pub const SHIM_VARS: [&str; 1] = [MCP_VAR];

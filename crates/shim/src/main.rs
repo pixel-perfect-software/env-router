@@ -114,6 +114,13 @@ fn main() -> ExitCode {
         .and_then(Launch::managed_by)
         .map(str::to_owned);
     let launch = launch.filter(|_| managed_by.is_none());
+    // The user's own value of a variable injection would set, or that moves what it replaces.
+    let set_by = launch
+        .as_ref()
+        .zip(home.as_deref())
+        .and_then(|(launch, home)| launch.overridden_by(home, |name| env::var_os(name)))
+        .map(str::to_owned);
+    let launch = launch.filter(|_| set_by.is_none());
 
     if env::var_os(EXPLAIN_VAR).is_some_and(|value| value == "1") {
         let (var, value) = route.env.unzip();
@@ -132,6 +139,7 @@ fn main() -> ExitCode {
             "value": value,
             "mcp": servers,
             "mcpManagedBy": managed_by,
+            "mcpSetBy": set_by,
             // A path that isn't UTF-8 can't go in JSON as is, and failing here would abort.
             "real": real.to_string_lossy(),
         });
@@ -144,8 +152,17 @@ fn main() -> ExitCode {
             "envrouter: {path} manages this machine's MCP servers, so {tool} runs without the profile's."
         );
     }
+    if let (Some(var), Some(tool)) = (&set_by, &tool) {
+        eprintln!("envrouter: {var} is set, so {tool} runs without the profile's MCP servers.");
+    }
     let mut command = Command::new(&real);
     command.args(&script);
+    if let (Some(home), Some(tool)) = (home.as_deref(), tool.as_deref()) {
+        if let Some(var) = inherited_var(&config, home, tool) {
+            command.env_remove(var);
+        }
+    }
+    let launch = launch.filter(|launch| tool.as_deref().is_some_and(|tool| has_file(launch, tool)));
     if let (Some(launch), Some(home), Some(tool)) = (launch, home.as_deref(), tool.as_deref()) {
         let injection = inject(&launch, home, tool);
         // Ahead of the user's arguments, so none can land after a `--` they typed.
@@ -240,10 +257,48 @@ fn route(
     }
 }
 
+/// The variable `tool` is handed its servers in, when the value it would inherit is one of
+/// EnvRouter's: a nested run in a folder with no servers must not keep another profile's. Read
+/// from the config, since such a folder has no manifest.
+fn inherited_var<'a>(
+    config: &'a envrouter_core::Result<Option<ConfigState>>,
+    home: &Path,
+    tool: &str,
+) -> Option<&'a str> {
+    let config = config.as_ref().ok()?.as_ref()?;
+    let var = config
+        .agents
+        .get(tool)?
+        .mcp
+        .as_ref()?
+        .config_var
+        .as_deref()?;
+    let value = env::var_os(var)?;
+    Path::new(&value)
+        .starts_with(paths::mcp(home))
+        .then_some(var)
+}
+
+/// Whether the file the manifest's variable names is there, warning when it isn't: the agent
+/// would be pointed at nothing.
+fn has_file(launch: &Launch, tool: &str) -> bool {
+    let Some(var) = launch.config_var.as_ref() else {
+        return true;
+    };
+    if launch.servers.is_empty() || Path::new(&var.file).is_file() {
+        return true;
+    }
+    eprintln!(
+        "envrouter: {} is missing. Save in EnvRouter or run envrouter apply. Running {tool} without the profile's MCP servers.",
+        var.file
+    );
+    false
+}
+
 /// What to add to the run, reading the Keychain only if the manifest lists a secret, which is a
 /// remote server's header: a stdio server that needs one starts through the secrets helper, which
 /// reads it itself. A server whose secret can't be read is left out, with a warning, rather than
-/// started without it.
+/// started without it; one in a file named by a variable stays in, and fails to connect.
 fn inject(launch: &Launch, home: &Path, tool: &str) -> mcp::Injection {
     if launch.secret_ids().is_empty() {
         return launch.inject(&HashMap::new());
@@ -257,17 +312,26 @@ fn inject(launch: &Launch, home: &Path, tool: &str) -> mcp::Injection {
     ) {
         Ok(secrets) => {
             let injection = launch.inject(&secrets);
+            let store = Platform::current().secret_store_name();
             for name in &injection.dropped {
-                eprintln!("envrouter: the MCP server {name} needs a secret that isn't in the {}. Running {tool} without it.", Platform::current().secret_store_name());
+                if launch.config_var.is_some() {
+                    eprintln!("envrouter: the MCP server {name} needs a secret that isn't in the {store}. {tool} gets it without the secret, so it won't connect.");
+                } else {
+                    eprintln!("envrouter: the MCP server {name} needs a secret that isn't in the {store}. Running {tool} without it.");
+                }
             }
             injection
         }
         Err(err) => {
             let injection = launch.inject(&HashMap::new());
-            eprintln!(
-                "envrouter: couldn't read MCP secrets ({err}). Running {tool} without {}.",
-                injection.dropped.join(", ")
-            );
+            let names = injection.dropped.join(", ");
+            if launch.config_var.is_some() {
+                eprintln!("envrouter: couldn't read MCP secrets ({err}). {tool} gets {names} without them, so they won't connect.");
+            } else {
+                eprintln!(
+                    "envrouter: couldn't read MCP secrets ({err}). Running {tool} without {names}."
+                );
+            }
             injection
         }
     }

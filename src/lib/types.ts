@@ -41,7 +41,7 @@ export type McpServer =
   | { transport: 'ws'; url: string; headers: Record<string, McpValue> }
 
 /** `envrouter_core::config::McpDialect`: how an agent is handed MCP servers, named after the agent that defined it. */
-export type McpDialect = 'claude' | 'copilot' | 'codex'
+export type McpDialect = 'claude' | 'copilot' | 'codex' | 'qwen'
 
 /** `envrouter_core::config::LeadingOptions`: the options an agent reads ahead of its subcommand that take a value. An attached value (`--cd=dir`, `-Cdir`) is a word of its own and is never listed; a dashed word listed nowhere takes no value. */
 export interface LeadingOptions {
@@ -55,7 +55,9 @@ export interface LeadingOptions {
 export interface McpInjection {
   dialect: McpDialect
   /** Followed by what the dialect renders for one server, as one argument: a rendered file's path (`--mcp-config=`) or, for Codex, `mcp_servers.<name>=<inline table>`. Never two arguments, since Claude's flags take several values. */
-  configArg: string
+  configArg: string | null
+  /** For a dialect that is one file (Qwen's): the variable set to it. Exactly one of this and `configArg` is set. Added in config version 9. */
+  configVar: string | null
   /** Followed by the tools to turn off, in the dialect's form, e.g. `--disallowedTools=`. */
   denyArg: string | null
   /** Any of these among the user's arguments turns injection off for that run. */
@@ -66,6 +68,8 @@ export interface McpInjection {
   optionsBeforeSubcommand: LeadingOptions | null
   /** While any of these files exists, no run gets injection: Claude Code exits at startup when given servers on a machine with an enterprise `managed-mcp.json`. Absolute paths. */
   skipIfPresent: string[]
+  /** While any of these variables is set to something non-empty, no run gets injection, unless it points inside `~/.envrouter/mcp`, which is EnvRouter's own. Added in config version 9. */
+  skipIfSet: string[]
 }
 
 /** `envrouter_core::config::McpFiles`: where an agent keeps MCP servers of its own, for importing them. */
@@ -229,6 +233,8 @@ export type FolderCheck =
       mcp: string[]
       /** A file that turns the profile's MCP servers off on this machine, such as Claude Code's `managed-mcp.json`. `mcp` is empty then. */
       mcpManagedBy: string | null
+      /** A variable this terminal sets that turns the profile's MCP servers off (the agent's `skipIfSet`). `mcp` is empty then. */
+      mcpSetBy: string | null
       /** Servers the shim adds that one of the agent's own files defines with the other transport (a command, a URL), which the agent won't start with. `file`: that file; `openable`: whether Open will open it (only files in the home folder). */
       mcpClashes: { server: string; file: string; openable: boolean }[]
       /** The agent's login-override variables (`loginOverrides` in agents.json) that a new terminal exports non-empty, highest precedence first: the agent takes its account from the first, ahead of the login in its routed folder. Names only: the shell tests each and never prints a value. */

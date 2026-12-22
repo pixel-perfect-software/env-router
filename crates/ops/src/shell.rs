@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use envrouter_core::config::{self, ConfigState};
 use envrouter_core::platform::{self, Platform};
 use envrouter_core::programs::is_executable;
-use envrouter_core::{mcp, paths, resolve, Error, Result, EXIT_TOOL_NOT_FOUND, SHIM_VARS};
+use envrouter_core::{mcp, paths, resolve, Error, Result, EXIT_TOOL_NOT_FOUND};
 use serde::{Deserialize, Serialize};
 
 use crate::mcp_clash::McpClash;
@@ -157,17 +157,18 @@ impl Shell {
     }
 
     /// One command, in this shell's syntax, that prints the PATH the startup files left, runs
-    /// the prompt hooks once, then prints what the shell exports of [`SHIM_VARS`], how `tool`
-    /// resolves and the PATH. `tool` has passed `is_command_name`, so it's safe to interpolate.
+    /// the prompt hooks once, then prints what the shell exports of `passed_vars`, how `tool`
+    /// resolves and the PATH. `tool` has passed `is_command_name`, and `passed_vars`
+    /// `is_env_var_name`, so they're safe to interpolate.
     /// The variables are asked of `printenv`, a child like the tool, so one set without being
-    /// exported doesn't count. After the [`SHIM_VARS`] it prints, for each of `presence` (names that
+    /// exported doesn't count. After the `passed_vars` it prints, for each of `presence` (names that
     /// passed `is_env_var_name`), only [`SET_MARK`] and the name when the shell exports it
     /// non-empty: the value goes into a test inside the shell, never to EnvRouter. Tracing is
     /// turned off first and again just before those tests, so neither a startup file's `set -x`
     /// nor a prompt hook's can put a tested value on stderr.
-    fn probe(self, tool: &str, presence: &[String]) -> String {
+    fn probe(self, tool: &str, passed_vars: &[String], presence: &[String]) -> String {
         let hooks = self.prompt_hooks();
-        let vars = SHIM_VARS.join(" ");
+        let vars = passed_vars.join(" ");
         let names = presence.join(" ");
         let (off, set) = match self {
             Shell::Zsh => ("unsetopt xtrace 2>/dev/null; ", format!("for __envrouter_var in {names}; do [[ -n \"$(command printenv $__envrouter_var)\" ]] && print -r -- \"{SET_MARK}$__envrouter_var\"; done; ")),
@@ -531,7 +532,7 @@ const STARTUP_PATH: &str = "__ENVROUTER_STARTUP_PATH__=";
 /// The kind of the program word an alias starts with, in the login report's run.
 const WORD: &str = "__ENVROUTER_WORD__=";
 const ZDOTDIR_MARK: &str = "__ENVROUTER_ZDOTDIR__=";
-/// One of [`SHIM_VARS`] as the shell exports it after its prompt hooks, as `NAME=value`.
+/// One of `check_folder`'s `passed_vars` as the shell exports it after its prompt hooks, as `NAME=value`.
 const ENV_MARK: &str = "__ENVROUTER_ENV__=";
 /// A login-override variable the shell exports non-empty: its name, never its value.
 const SET_MARK: &str = "__ENVROUTER_SET__=";
@@ -542,6 +543,10 @@ const SET_MARK: &str = "__ENVROUTER_SET__=";
     tag = "status",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
+)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one is made per check and serialized; never held in bulk"
 )]
 pub enum FolderCheck {
     /// The shim runs. It reported the profile and variable it would apply.
@@ -556,6 +561,9 @@ pub enum FolderCheck {
         /// A file that turns the profile's MCP servers off on this machine, such as Claude
         /// Code's enterprise `managed-mcp.json`. `mcp` is empty then.
         mcp_managed_by: Option<String>,
+        /// A variable the shell exports that turns the profile's MCP servers off (the agent's
+        /// `skipIfSet`). `mcp` is empty then.
+        mcp_set_by: Option<String>,
         /// Servers the profile hands the agent that its own files define with the other
         /// transport, so it won't start. Empty here: `commands::check_folder` fills it in.
         mcp_clashes: Vec<McpClash>,
@@ -940,7 +948,9 @@ fn ask_login_shell(shell: Shell, home: &Path, commands: &[String]) -> Result<Log
 /// Starts the shell the way a new terminal window does (interactive, and a login shell where
 /// terminals start one) in `folder`, runs its prompt
 /// hooks once, asks it how `tool` resolves, then asks the shim, run with that shell's PATH,
-/// how it would route. Nothing here runs the real tool. `login_vars` are the agent's
+/// how it would route. Nothing here runs the real tool. `passed_vars` are the variables the shim
+/// reads ([`envrouter_core::SHIM_VARS`] and the agent's `skipIfSet`), which it's given as the
+/// shell exports them. `login_vars` are the agent's
 /// login-override variables, highest precedence first; the answer names those the shell exports
 /// non-empty.
 pub fn check_folder(
@@ -948,6 +958,7 @@ pub fn check_folder(
     home: &Path,
     folder: &Path,
     tool: &str,
+    passed_vars: &[String],
     login_vars: &[String],
 ) -> Result<FolderCheck> {
     if !config::is_command_name(tool) {
@@ -955,8 +966,9 @@ pub fn check_folder(
             "\"{tool}\" isn't a valid command name."
         )));
     }
-    if let Some(name) = login_vars
+    if let Some(name) = passed_vars
         .iter()
+        .chain(login_vars)
         .find(|name| !config::is_env_var_name(name))
     {
         return Err(Error::Invalid(format!(
@@ -969,7 +981,7 @@ pub fn check_folder(
             folder.display()
         )));
     }
-    let output = shell.start(home, folder, &shell.probe(tool, login_vars))?;
+    let output = shell.start(home, folder, &shell.probe(tool, passed_vars, login_vars))?;
 
     // A marker may follow output a startup file printed without a newline.
     let field = |mark: &str| {
@@ -1034,7 +1046,7 @@ pub fn check_folder(
         .env("ENVROUTER_EXPLAIN", "1");
     // As the shell exports them, never as this process has them. Untrimmed: the shim compares
     // the value exactly.
-    for name in SHIM_VARS {
+    for name in passed_vars {
         let mark = format!("{ENV_MARK}{name}=");
         match output
             .stdout
@@ -1079,6 +1091,7 @@ pub fn check_folder(
         value: explanation.value,
         mcp: explanation.mcp,
         mcp_managed_by: explanation.mcp_managed_by,
+        mcp_set_by: explanation.mcp_set_by,
         mcp_clashes: Vec::new(),
         login_overrides,
         via_alias: alias.map(|(expansion, _)| expansion),
@@ -1158,6 +1171,9 @@ struct Explanation {
     /// Absent from a shim older than version 5's.
     #[serde(default)]
     mcp_managed_by: Option<String>,
+    /// Absent from a shim older than version 9's.
+    #[serde(default)]
+    mcp_set_by: Option<String>,
     real: String,
 }
 
@@ -1513,6 +1529,7 @@ mod tests {
                 value: Some("/x".into()),
                 mcp: vec!["github".into()],
                 mcp_managed_by: None,
+                mcp_set_by: None,
                 mcp_clashes: vec![McpClash {
                     server: "github".into(),
                     file: "/h/.codex/config.toml".into(),
@@ -1522,7 +1539,7 @@ mod tests {
                 via_alias: Some("t -v".into()),
                 real: "/bin/t".into(),
             }),
-            r#"{"status":"routed","profile":null,"profileId":null,"envVar":"V","value":"/x","mcp":["github"],"mcpManagedBy":null,"mcpClashes":[{"server":"github","file":"/h/.codex/config.toml","openable":true}],"loginOverrides":["GH_TOKEN"],"viaAlias":"t -v","real":"/bin/t"}"#
+            r#"{"status":"routed","profile":null,"profileId":null,"envVar":"V","value":"/x","mcp":["github"],"mcpManagedBy":null,"mcpSetBy":null,"mcpClashes":[{"server":"github","file":"/h/.codex/config.toml","openable":true}],"loginOverrides":["GH_TOKEN"],"viaAlias":"t -v","real":"/bin/t"}"#
         );
         assert_eq!(
             json(&Preview {
@@ -1822,7 +1839,7 @@ mod tests {
     }
 
     fn check(home: &Path) -> FolderCheck {
-        check_folder(Shell::Zsh, home, &home.join("work/app"), "claude", &[]).unwrap()
+        check_folder(Shell::Zsh, home, &home.join("work/app"), "claude", &[], &[]).unwrap()
     }
 
     #[test]
@@ -1850,6 +1867,7 @@ mod tests {
                 value: Some(home.join(".claude-work").display().to_string()),
                 mcp: Vec::new(),
                 mcp_managed_by: None,
+                mcp_set_by: None,
                 mcp_clashes: Vec::new(),
                 login_overrides: Vec::new(),
                 via_alias: None,
@@ -1906,8 +1924,15 @@ mod tests {
         )
         .unwrap();
         set_integration(Shell::Bash, &home, true).unwrap();
-        let check =
-            check_folder(Shell::Bash, &home, &home.join("work/app"), "claude", &[]).unwrap();
+        let check = check_folder(
+            Shell::Bash,
+            &home,
+            &home.join("work/app"),
+            "claude",
+            &[],
+            &[],
+        )
+        .unwrap();
         assert!(
             matches!(
                 check,
@@ -1980,8 +2005,17 @@ mod tests {
         let profile = first_bash_file(&home);
         fs::write(&profile, "export PATH=\"$HOME/bin:$PATH\"\n").unwrap();
         set_integration(Shell::Bash, &home, true).unwrap();
-        let check =
-            || check_folder(Shell::Bash, &home, &home.join("work/app"), "claude", &[]).unwrap();
+        let check = || {
+            check_folder(
+                Shell::Bash,
+                &home,
+                &home.join("work/app"),
+                "claude",
+                &[],
+                &[],
+            )
+            .unwrap()
+        };
         assert!(
             matches!(check(), FolderCheck::Routed { ref profile, .. } if profile.as_deref() == Some("Work")),
             "{:?}",
@@ -2012,8 +2046,17 @@ mod tests {
         fs::create_dir_all(config.parent().unwrap()).unwrap();
         fs::write(&config, "set -gx PATH $HOME/bin $PATH\n").unwrap();
         set_integration(Shell::Fish, &home, true).unwrap();
-        let check =
-            || check_folder(Shell::Fish, &home, &home.join("work/app"), "claude", &[]).unwrap();
+        let check = || {
+            check_folder(
+                Shell::Fish,
+                &home,
+                &home.join("work/app"),
+                "claude",
+                &[],
+                &[],
+            )
+            .unwrap()
+        };
         assert!(
             matches!(check(), FolderCheck::Routed { ref profile, .. } if profile.as_deref() == Some("Work")),
             "{:?}",
@@ -2054,6 +2097,8 @@ mod tests {
     /// without exporting it doesn't, since the tool never sees it.
     #[test]
     fn check_folder_passes_on_what_the_shell_exports() {
+        const OWN_FILE: &str = "QWEN_CODE_SYSTEM_DEFAULTS_PATH";
+        let passed = [envrouter_core::MCP_VAR.to_string(), OWN_FILE.to_string()];
         for (shell, path, set, export) in [
             (
                 Shell::Zsh,
@@ -2089,6 +2134,9 @@ mod tests {
             config.profiles[0]
                 .mcp_servers
                 .insert("docs".into(), McpUse::default());
+            // A `skipIfSet` rule, as Qwen Code's descriptor has, lands in the manifest.
+            let claude = config.agents.get_mut("claude").unwrap().mcp.as_mut();
+            claude.unwrap().skip_if_set.push(OWN_FILE.into());
             config::save(&paths::root(&home), &config).unwrap();
             mcp::sync(&config, &home).unwrap();
             let file = shell.startup_files(&home).remove(0);
@@ -2096,13 +2144,26 @@ mod tests {
             let servers = |lines: &str| {
                 fs::write(&file, format!("{path}{lines}")).unwrap();
                 set_integration(shell, &home, true).unwrap();
-                match check_folder(shell, &home, &home.join("work/app"), "claude", &[]).unwrap() {
-                    FolderCheck::Routed { mcp, .. } => mcp,
+                match check_folder(shell, &home, &home.join("work/app"), "claude", &passed, &[])
+                    .unwrap()
+                {
+                    FolderCheck::Routed {
+                        mcp, mcp_set_by, ..
+                    } => (mcp, mcp_set_by),
                     other => panic!("{}: {other:?}", shell.name()),
                 }
             };
-            assert_eq!(servers(set), ["docs"], "{}", shell.name());
-            assert_eq!(servers(export), Vec::<String>::new(), "{}", shell.name());
+            let on = (vec!["docs".to_string()], None);
+            assert_eq!(servers(set), on, "{}", shell.name());
+            assert_eq!(servers(export), (Vec::new(), None), "{}", shell.name());
+            // The same `export` line, naming the variable with a file of the user's own.
+            let own = export.replace("ENVROUTER_MCP", OWN_FILE);
+            assert_eq!(
+                servers(&own),
+                (Vec::new(), Some(OWN_FILE.to_string())),
+                "{}",
+                shell.name()
+            );
         }
     }
 
@@ -2143,7 +2204,7 @@ mod tests {
             ]
             .map(String::from)
             .into();
-            match check_folder(shell, &home, &home.join("work/app"), "claude", &asked).unwrap() {
+            match check_folder(shell, &home, &home.join("work/app"), "claude", &[], &asked).unwrap() {
                 FolderCheck::Routed { login_overrides, .. } => {
                     assert_eq!(
                         login_overrides,
@@ -2178,7 +2239,7 @@ mod tests {
                 format!("export ENVROUTER_TEST_TOKEN=sekrit-164\nset -x\n{hook}"),
             )
             .unwrap();
-            let probe = shell.probe("claude", &["ENVROUTER_TEST_TOKEN".into()]);
+            let probe = shell.probe("claude", &[], &["ENVROUTER_TEST_TOKEN".into()]);
             let out = shell.start(&home, &home.join("work/app"), &probe).unwrap();
             assert!(
                 out.stdout
@@ -2206,7 +2267,7 @@ mod tests {
         shims::sync(&home, &config).unwrap();
         set_integration(Shell::Zsh, &home, true).unwrap();
         assert_eq!(
-            check_folder(Shell::Zsh, &home, &home.join("work/app"), tool, &[]).unwrap(),
+            check_folder(Shell::Zsh, &home, &home.join("work/app"), tool, &[], &[]).unwrap(),
             FolderCheck::NotInstalled
         );
     }

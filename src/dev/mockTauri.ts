@@ -108,7 +108,7 @@ let failing: string | null = ['home', 'status', 'shell', 'editor', 'reveal', 'un
   : null
 
 /** `config::CONFIG_VERSION`: every save writes it. */
-const CONFIG_VERSION = 8
+const CONFIG_VERSION = 9
 
 /** What each platform's store says when it can't be used (`crates/keychain/src/store/`). */
 const storeError = {
@@ -439,6 +439,14 @@ const agentFiles: Record<string, unknown> = populated
       [`${HOME}/.copilot-work/mcp-config.json`]: {
         mcpServers: { playwright: { type: 'local', command: 'npx', args: ['@playwright/mcp@latest'], tools: ['*'] } },
       },
+      // Qwen Code names a Streamable HTTP address `httpUrl`; a `url` with no type is SSE to it.
+      [`${HOME}/.qwen/settings.json`]: {
+        $version: 4,
+        mcpServers: {
+          deepwiki: { httpUrl: 'https://mcp.deepwiki.com/mcp', url: 'https://mcp.deepwiki.com/sse' },
+          linear: { url: 'https://mcp.linear.app/sse', headers: { 'X-Team': '$LINEAR_TEAM' } },
+        },
+      },
       // Codex's config.toml, as parsed: its dotted server name needs EnvRouter's own, and its variables are passed by name.
       [`${HOME}/.codex/config.toml`]: {
         model: 'gpt-5',
@@ -529,8 +537,17 @@ const validateAgent = (name: string, agent: AgentDef) => {
   }
   if (!agent.mcp) return
   const isPrefix = (arg: string) => arg.startsWith('-') && arg.indexOf('=') > 1 && !/\s/.test(arg)
-  if (!isPrefix(agent.mcp.configArg) || (agent.mcp.denyArg !== null && !isPrefix(agent.mcp.denyArg)))
-    throw `The MCP arguments for ${name} must each be one option of the form --flag=.`
+  const { dialect, configArg, configVar, denyArg, skipIfSet = [] } = agent.mcp
+  if (dialect === 'qwen') {
+    if (!configVar || configArg !== null || denyArg !== null)
+      throw `The MCP servers for ${name} must be handed over in a variable, with no arguments.`
+  } else {
+    if (configVar) throw `The MCP servers for ${name} must be handed over in arguments, not a variable.`
+    if (!configArg || !isPrefix(configArg) || (denyArg !== null && !isPrefix(denyArg)))
+      throw `The MCP arguments for ${name} must each be one option of the form --flag=.`
+  }
+  const variables = configVar ? [configVar, ...skipIfSet] : skipIfSet
+  if (!variables.every(isEnvVarName)) throw `The MCP variables for ${name} must be variable names.`
   if (agent.mcp.skipIfPresent.some((path) => !path.startsWith('/'))) throw `The files that turn MCP servers off for ${name} must be absolute paths.`
 }
 
@@ -578,14 +595,19 @@ const validate = (cfg: ConfigState) => {
 /** `mcp_import::is_entry`: something with a `command` or a `url`. */
 const isEntry = (v: unknown) => {
   const e = obj(v)
-  return Boolean(e && (has(e, 'command') || has(e, 'url')))
+  return Boolean(e && (has(e, 'command') || has(e, 'url') || has(e, 'httpUrl')))
 }
 
+/** `mcp_import::Shape`: Qwen Code's settings, or the shape every other agent and a pasted snippet share. */
+type Shape = 'shared' | 'qwen'
+
 /** `mcp_import::parse_entry`. Numbers and flags become text; anything else EnvRouter can't represent drops the entry. */
-const parseEntry = (value: unknown): McpServer | null => {
+const parseEntry = (value: unknown, shape: Shape = 'shared'): McpServer | null => {
   const entry = obj(value)
   if (!entry) return null
-  const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : null)
+  // Qwen Code's bare `$NAME` is a reference too, written `${NAME}` everywhere else.
+  const written = (v: string) => (shape === 'qwen' ? v.replace(/\$([A-Za-z_]\w*)/g, (_, name) => `\${${name}}`) : v)
+  const text = (v: unknown) => (typeof v === 'string' ? written(v) : typeof v === 'number' || typeof v === 'boolean' ? String(v) : null)
   const strings = (v: unknown): Record<string, string> | null => {
     if (v === undefined || v === null) return {}
     const map = obj(v)
@@ -598,8 +620,12 @@ const parseEntry = (value: unknown): McpServer | null => {
     }
     return out
   }
+  const given = (key: string) => entry[key] !== undefined && entry[key] !== null
+  if ((shape === 'qwen' && given('cwd')) || given('authProviderType') || given('tcp')) return null
   const kind = typeof entry.type === 'string' ? entry.type : null
-  if (typeof entry.command === 'string') {
+  // Qwen Code takes `httpUrl` ahead of `url` and `command`. Elsewhere it counts only on its own.
+  const httpUrl = typeof entry.httpUrl === 'string' && (shape === 'qwen' || (!given('url') && !given('command'))) ? entry.httpUrl : null
+  if (typeof entry.command === 'string' && httpUrl === null) {
     if (kind !== null && kind !== 'stdio' && kind !== 'local') return null
     let args: string[] = []
     if (Array.isArray(entry.args)) {
@@ -608,16 +634,19 @@ const parseEntry = (value: unknown): McpServer | null => {
       args = texts as string[]
     } else if (entry.args !== undefined && entry.args !== null) return null
     const env = strings(entry.env)
-    return env && { transport: 'stdio', command: entry.command, args, env }
+    return env && { transport: 'stdio', command: written(entry.command), args, env }
   }
-  if (typeof entry.url !== 'string') return null
+  const url = httpUrl ?? (typeof entry.url === 'string' ? entry.url : null)
+  if (url === null) return null
   // A server that signs in with its own OAuth client or a headers helper couldn't connect without it.
   if (Object.entries(entry).some(([key, v]) => (key.startsWith('oauth') || key === 'headersHelper') && v !== null && v !== undefined)) return null
   const headers = strings(entry.headers)
   if (!headers) return null
-  if (kind === null || kind === 'http' || kind === 'streamable-http') return { transport: 'http', url: entry.url, headers }
-  if (kind === 'sse') return { transport: 'sse', url: entry.url, headers }
-  return kind === 'ws' ? { transport: 'ws', url: entry.url, headers } : null
+  if (kind === null && httpUrl === null && shape === 'qwen') return { transport: 'sse', url, headers }
+  if (kind === null || kind === 'http' || kind === 'streamable-http') return { transport: 'http', url, headers }
+  if (httpUrl !== null) return null
+  if (kind === 'sse') return { transport: 'sse', url, headers }
+  return kind === 'ws' ? { transport: 'ws', url, headers } : null
 }
 
 const isTomlEntry = (v: unknown) => {
@@ -819,7 +848,7 @@ const readServers = (path: string, dialect: McpDialect): [string, McpServer][] =
     const t = obj(table)
     return t
       ? sorted(t).flatMap(([name, entry]): [string, McpServer][] => {
-          const server = parseEntry(entry)
+          const server = parseEntry(entry, dialect === 'qwen' ? 'qwen' : 'shared')
           return server ? [[name, server]] : []
         })
       : []
@@ -1468,6 +1497,7 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
           value: null,
           mcp: [],
           mcpManagedBy: null,
+          mcpSetBy: null,
           mcpClashes: [],
           loginOverrides: [],
           viaAlias: null,
@@ -1490,6 +1520,7 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
         envVar: settings ? settings.envVar : null,
         value: settings ? expandHome(settings.path.trim()) : null,
         mcp,
+        mcpSetBy: null,
         mcpManagedBy:
           forcedCheck === 'managed'
             ? macos

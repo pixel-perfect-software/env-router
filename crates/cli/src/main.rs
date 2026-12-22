@@ -876,6 +876,7 @@ fn verdict(check: &FolderCheck, tool: &str, shell: Shell, home: &Path) -> String
             value,
             mcp,
             mcp_managed_by,
+            mcp_set_by,
             mcp_clashes,
             login_overrides,
             via_alias,
@@ -909,13 +910,16 @@ fn verdict(check: &FolderCheck, tool: &str, shell: Shell, home: &Path) -> String
             );
             format!(
                 "Routed: {tool} in a new {shell} window runs through {through}; {route}{}. Runs {}.{account}",
-                mcp_managed_by.as_deref().map_or_else(
-                    || mcp_suffix(mcp),
-                    |path| format!(
+                match (mcp_managed_by, mcp_set_by) {
+                    (Some(path), _) => format!(
                         ", without MCP servers, since {} manages them on this machine",
                         tilde(Path::new(path), home)
-                    )
-                ),
+                    ),
+                    (None, Some(var)) => {
+                        format!(", without MCP servers, since this terminal sets {var}")
+                    }
+                    (None, None) => mcp_suffix(mcp),
+                },
                 tilde(Path::new(real), home)
             )
         }
@@ -1042,6 +1046,7 @@ mod tests {
             value: Some("/home/sam/.copilot-work".into()),
             mcp: Vec::new(),
             mcp_managed_by: None,
+            mcp_set_by: None,
             mcp_clashes: Vec::new(),
             login_overrides: vec!["GH_TOKEN".into(), "GITHUB_TOKEN".into()],
             via_alias: None,
