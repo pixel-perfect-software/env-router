@@ -167,15 +167,7 @@ export interface SetupStatus {
  * `EditorStatus` carries its label.
  */
 export type Editor =
-  | 'code'
-  | 'codeInsiders'
-  | 'cursor'
-  | 'windsurf'
-  | 'codium'
-  | 'remoteCode'
-  | 'remoteCodeInsiders'
-  | 'remoteCursor'
-  | 'remoteWindsurf'
+  'code' | 'codeInsiders' | 'cursor' | 'windsurf' | 'codium' | 'remoteCode' | 'remoteCodeInsiders' | 'remoteCursor' | 'remoteWindsurf'
 
 /** `envrouter_core::config::IdeHook`: how an agent's editor extension, which runs its own copy of the agent, can be told to run through the shim. */
 export interface IdeHook {
@@ -284,9 +276,7 @@ export interface ToolInfo {
  * writes the window's version.
  */
 export type SaveOutcome =
-  | { status: 'saved'; config: ConfigState; warning: string | null }
-  | { status: 'changed'; config: ConfigState }
-  | { status: 'missing' }
+  { status: 'saved'; config: ConfigState; warning: string | null } | { status: 'changed'; config: ConfigState } | { status: 'missing' }
 
 /** `error::ErrorKind`. `parse`: a file that isn't valid JSON for its type. */
 export type ErrorKind = 'parse' | 'other'
