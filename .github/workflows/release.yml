@@ -92,7 +92,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # The runner's rustup installs the version rust-toolchain.toml pins.
       - run: rustup show active-toolchain || rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-about@0.9.3
       - run: pnpm install --frozen-lockfile
@@ -137,7 +137,7 @@ jobs:
       contents: read
       packages: read # to pull the image
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:3b664cd287f147095c501a64cac14ffc69b9ae44d9ad2a7ee16ddf5f7aea8b1b
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -170,7 +170,7 @@ jobs:
       packages: read # to pull the image
     # Ubuntu 22.04 inside, for its older glibc, so the builds run on more distros.
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:3b664cd287f147095c501a64cac14ffc69b9ae44d9ad2a7ee16ddf5f7aea8b1b
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -190,7 +190,7 @@ jobs:
         with:
           name: windows-helper
           path: target/x86_64-pc-windows-gnu/helpers
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-about@0.9.3
       - run: pnpm install --frozen-lockfile
@@ -259,7 +259,7 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: rustup show active-toolchain || rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-about@0.9.3
       # The notices read node_modules for the window's packages.
@@ -301,7 +301,7 @@ jobs:
       contents: read
       packages: read # to pull the image
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:3b664cd287f147095c501a64cac14ffc69b9ae44d9ad2a7ee16ddf5f7aea8b1b
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -324,7 +324,7 @@ jobs:
         with:
           name: windows-helper
           path: target/x86_64-pc-windows-gnu/helpers
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-about@0.9.3
       # The notices read node_modules for the window's packages.
