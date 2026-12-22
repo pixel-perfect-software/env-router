@@ -1,27 +1,27 @@
 catalogs:
   dev:
-    "@biomejs/biome": "2.6.10"
+    "@biomejs/biome": "2.6.11"
     "@pixel-perfect-software/always-up-to-date": "4.2.0"
     "@tailwindcss/vite": "4.3.5"
     "@tauri-apps/cli": "2.13.0"
     "@testing-library/dom": "10.4.2"
     "@testing-library/react": "16.3.3"
     "@testing-library/user-event": "14.6.15"
-    "@types/react": "19.3.3"
+    "@types/react": "19.3.4"
     "@types/react-dom": "19.3.0"
     "@vitejs/plugin-react": "6.3.1"
-    jsdom: "31.2.0"
+    jsdom: "31.3.0"
     provino: "0.1.0"
     tailwindcss: "4.3.5"
-    typescript: "7.0.2"
-    vite: "8.4.2"
+    typescript: "7.1.2"
+    vite: "8.4.4"
   ui:
     "@tauri-apps/api": "2.13.0"
     "@tauri-apps/plugin-dialog": "2.9.0"
-    lucide-react: "1.90.0"
+    lucide-react: "1.94.0"
     react: "19.3.1"
     react-dom: "19.3.1"
-    simple-icons: "16.40.0"
+    simple-icons: "16.41.0"
 
 minimumReleaseAgeExclude:
   - provino
