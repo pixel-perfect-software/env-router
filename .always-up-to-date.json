@@ -3,11 +3,5 @@
   "debug": false,
   "silent": false,
   "beyondRange": "minor",
-  "rules": {
-    "@tauri-apps/api": "hold",
-    "@tauri-apps/cli": "hold",
-    "@tauri-apps/plugin-dialog": "hold",
-    "@tauri-apps/plugin-opener": "hold"
-  },
   "cooldown": "2 days"
 }

@@ -77,7 +77,7 @@ jobs:
           # Pull requests restore main's cache but don't save their own, so the cache store keeps
           # one useful copy instead of filling with per-branch ones.
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-deny@0.22.3,cargo-machete@0.10.1,cargo-about@0.9.3
 
@@ -107,7 +107,7 @@ jobs:
     # waits on Ubuntu's mirror. ci-image.yml builds it and prints the digest to pin, here, in
     # app-linux and in release.yml.
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:3b664cd287f147095c501a64cac14ffc69b9ae44d9ad2a7ee16ddf5f7aea8b1b
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -150,7 +150,7 @@ jobs:
       contents: read
       packages: read # to pull the image
     container:
-      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:b9b88012fe0aa54893a2f5613bc3fc5a7a0ad45e20e4cb9dfeddf5fa1af6ee11
+      image: ghcr.io/pixel-perfect-software/envrouter-ci@sha256:3b664cd287f147095c501a64cac14ffc69b9ae44d9ad2a7ee16ddf5f7aea8b1b
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -188,7 +188,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: hyperfine@2.0.0
       # The shim users get: built as crates/build-support builds it (the helpers profile, with
