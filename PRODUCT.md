@@ -32,7 +32,10 @@ any folder. It's specific to developer CLIs and their account or config separati
 general env-var manager like direnv or mise. Nor is it a control panel for agent accounts: usage
 and quota display, failover at a rate limit, provider routing and adopting an existing login are
 out of scope. Its features are about the user's local configs (profiles, config folders, MCP
-servers), such as exporting and importing profiles.
+servers), such as exporting and importing profiles. A profile's own agent settings file is one of
+those configs, so viewing and editing it is in scope, provider and login-method keys included
+(planned, M9 in `docs/roadmap.md`). EnvRouter still never picks a provider, holds an agent's login,
+or writes an organization's, a machine's or a project's settings.
 
 ## Operating Context
 

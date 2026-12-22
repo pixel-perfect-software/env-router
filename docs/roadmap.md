@@ -7,11 +7,11 @@ release pipeline, and the agents and platforms EnvRouter depends on. Every findi
 file and line it was read from; the ones marked **verified** were reproduced with a build or
 read in the vendor's own documentation.
 
-The nine milestones are on GitHub as
+The ten milestones are on GitHub as
 [milestones](https://github.com/pixel-perfect-software/env-router/milestones). M0 to M4 and M8 have
 their issues there (17 to 54 for M0 to M2, 111 to 125 for M3, 154 to 169 for M4 and 176 to 180 for
 M8, in the order listed here, then later findings at the end of their milestone, such as #107); M5
-to M7 keep theirs in this file until each is next. A new finding goes into its milestone here first, then into an issue.
+to M7 and M9 keep theirs in this file until each is next. A new finding goes into its milestone here first, then into an issue.
 PRs are assigned to the milestone they advance.
 
 **Status (2026-10-26):** M0 to M3 are done, and M4 is under way. M0's 12 issues were merged in PRs
@@ -20,12 +20,13 @@ PRs are assigned to the milestone they advance.
 to #108, except #49, closed as accepted, and shipped in 0.7.2. M3's 16 issues were fixed in PRs
 #127 to #148, with #149 to #151 closing what its final checks found, and ship in 0.8.0. M4's plan
 was rechecked and its issues filed on 2026-10-26, and M8, which comes next, was planned and filed the
-same day.
+same day. M9, which follows M8, was planned on 2026-12-22.
 
-Order: M0 → M1 → M2 → M3 → M4 → M8 → M5 → M6 → M7. The first three are small and make the next
+Order: M0 → M1 → M2 → M3 → M4 → M8 → M9 → M5 → M6 → M7. The first three are small and make the next
 release trustworthy. M4 (agents) is what brings users and can start as soon as M0 lands, since
 it's mostly data and one new dialect. M8 (config folders) was added on 2026-10-26 and runs right
-after M4: it needs M4's agents and nothing from M5 to M7. M7 can start now that M3, which carries
+after M4: it needs M4's agents and nothing from M5 to M7. M9 (agent settings) was added on 2026-12-22
+and runs right after M8, whose folder registry and listing it builds on. M7 can start now that M3, which carries
 the Windows prep, is done.
 
 | Milestone                            | Goal                                                                                                        | Size   |
@@ -39,6 +40,7 @@ the Windows prep, is done.
 | M6: Update and reach                 | Users get new versions without a manual reinstall, on every Mac and Linux channel we ship                   | medium |
 | M7: Native Windows                   | The app, CLI and shim run on Windows without WSL                                                            | large  |
 | M8: Config folders in view           | See what each profile's config folders hold, share parts across profiles, seed a new folder and compare two | large  |
+| M9: Agent settings in view           | See every setting a profile's agents use, organization ones too, and edit the profile's own                 | large  |
 
 ---
 
@@ -781,6 +783,79 @@ folders, never a whole `skills/`.
 5. **#180: two profiles' config folders can't be compared.** Kind by kind: in both, only in one,
    the same shared item, or a drifted copy; settings by key name only.
 
+## M9: Agent settings in view
+
+**Status:** planned on 2026-12-22, to run right after M8. It comes from the user's request for one
+place to see and edit each profile's agent settings, organization settings included, and from the
+docs and published source of Claude Code 2.1.356, Copilot CLI 1.0.129, Codex CLI 0.179.0 and Qwen
+Code 0.31.0. No agent was run, so issue 1 starts with the runs still owed. Its issues stay here until
+it's next.
+
+**Goal:** see every setting a profile's agents will use, which layer sets it and what it overrides,
+organization settings included, and edit the profile's own settings from EnvRouter. **Size:** large.
+
+**Scope:** the registry describes each agent's settings layers (the profile's own file, project
+files, machine-wide files, the organization's synced copy), their format and how they merge; a
+listing in the window and the CLI that reads those files without running an agent; the winning value
+for a folder and the ones it hides, only where the vendor documents the merge; organization settings
+shown read-only with their age; EnvRouter's own injected layer shown as one of them; tokens, headers
+and `env` values hidden until asked for; editing of everything in the profile's own settings file,
+hooks, permissions, `env` and providers included, one change at a time, keeping its comments and
+formatting, and refused when the file changed since it was read or doesn't parse.
+
+**Done when:** for Claude and Codex, a profile shows each setting with the layer that sets it and the
+values it hides, checked against the agent's own answer; a profile signed in to an organization shows
+that organization's settings, read-only, and another profile doesn't; Copilot and Qwen show every
+file they document; an edit changes one key and leaves the rest of the file byte for byte; an edit to
+a file the agent rewrote in the meantime is refused; and no organization, machine-wide or project
+file, and no credential file, is ever written.
+
+Why: a profile gives an agent its own config folder, so each has its own settings, and nothing shows
+them side by side or says why one doesn't apply. An organization's settings make that harder, since
+they arrive on their own and win. Two agents keep the synced copy inside the folder the profile's
+variable moves, so each profile holds its own organization's:
+
+- **Claude Code** writes `remote-settings.json`: fetched at startup and hourly, gone after a logout,
+  and to be counted on for 24 hours after the last fetch
+  ([docs](https://code.claude.com/docs/en/server-managed-settings.md)). The docs list it under
+  `~/.claude`; that it moves with `CLAUDE_CONFIG_DIR` follows from "all settings" doing so and isn't
+  checked yet.
+- **Codex** writes `cloud-config-bundle-cache.json` in `CODEX_HOME` (read in its source): kept for an
+  hour, refreshed every 15 minutes, and signed, so an edited copy is refused.
+- **Copilot** has organization settings too, but doesn't say where it keeps them, so the view says a
+  policy may apply rather than guess. **Qwen Code** has machine-wide files only, as far as its docs and
+  source show.
+
+What it changes elsewhere: M8's list of files EnvRouter never touches becomes two, what it may read
+and what it may write (Codex's `config.toml` is on M8's list, and holds Codex's settings); #180 may
+then compare values, not only key names; and PRODUCT.md now counts a profile's own settings file as in
+scope, provider and login-method keys included.
+
+### Issues
+
+1. **The registry doesn't say where an agent's settings live or which layer wins.** A `settings`
+   descriptor beside #176's: each layer's path, owner, format and whether it's writable, and the merge
+   rule per key where the vendor documents one. It starts with the runs still owed, in scratch folders:
+   whether `remote-settings.json` follows `CLAUDE_CONFIG_DIR` (needs an organization login), whether
+   Copilot's managed settings beat the user's and where it caches them (needs an enterprise login), what
+   Claude does with a key it doesn't know, and whether Codex's `config/read` answers logged out.
+2. **A profile's settings can't be seen.** A read-only listing in the inspector and the CLI, one row per
+   layer with its path, whether it's there and whether it parses, then its keys. Values under `env`,
+   headers and token-like keys are hidden until asked for, and never printed by the CLI.
+3. **An organization's settings are invisible.** Claude's and Codex's synced copies and the machine-wide
+   managed files, marked as the organization's, with the age of the copy, and never editable. Copilot's
+   say that a policy may apply.
+4. **Nothing says why a setting doesn't apply.** For a folder, the winning value, its layer and what it
+   hides, EnvRouter's own injection included; "set in several places" where the merge isn't documented.
+   Codex's `config/read` returns each key's origin, so it's the check for Codex; Claude's
+   `resolveSettings()` does the same but is an alpha JavaScript package, so it's a test reference, not a
+   dependency.
+5. **A profile's own settings can't be edited.** Every key of the profile's own file: one change per
+   save, written through links, keeping comments and formatting (strict JSON for Claude, TOML for Codex,
+   comments allowed for Copilot and Qwen), refused when the file changed since it was read. Hooks,
+   permissions and providers show what they'll run or allow before the save. Values typed under `env` stay
+   in the agent's file, where the agent reads them, and the editor says so.
+
 ---
 
 ## Parked
@@ -797,7 +872,8 @@ Looked at and left out on purpose, with the reason, so they aren't re-litigated:
 - **Pre-registered OAuth clients.** Closed as won't-do (#169): both agents register themselves
   through CIMD or dynamic registration, and neither takes a client secret from an injected config.
 - **Usage and quota display, failover at a rate limit, provider routing, adopting an existing
-  login.** Common in competitors, but control-panel features, not config ones (#169).
+  login.** Common in competitors, but control-panel features, not config ones (#169). Editing the
+  provider keys in a profile's own settings file is M9; choosing a provider for the user stays out.
 - **OpenCode, until a variable moves its logins** (#167; `OPENCODE_HOME` is
   anomalyco/opencode#58214). Then it comes in as a full agent, through `OPENCODE_CONFIG_CONTENT`.
 - **Arguments after a subcommand** (Goose `--with-extension`, Warp `oz agent run --mcp`). No agent
