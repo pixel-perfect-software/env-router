@@ -7,12 +7,19 @@ use std::collections::HashMap;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use envrouter_core::config;
+use envrouter_core::agents::{self, KnownAgent};
+use envrouter_core::config::{self, Profile};
+use envrouter_core::config_folder::Kind;
 use envrouter_core::platform::Platform;
-use envrouter_core::{agents, paths, Error, Result};
+use envrouter_core::{paths, Error, Result};
 use envrouter_ops::commands::{self, CliSave, SecretUse};
+use envrouter_ops::config_listing::{
+    AgentFolder, ConfigFolderItem, ImportState, InstructionFile, InstructionState, KindFolder,
+    Scope, Skipped, Status,
+};
 use envrouter_ops::editors::{Editor, EditorStatus};
 use envrouter_ops::mcp_clash::McpClash;
 use envrouter_ops::shell::{FolderCheck, Shell, ShellStatus};
@@ -21,6 +28,7 @@ use envrouter_ops::uninstall::{
     SECRETS_ITEM,
 };
 use envrouter_ops::{rpc, shims};
+use serde::Serialize;
 
 #[derive(Parser)]
 #[command(name = "envrouter", version, about = "Routes each coding agent to the right account and MCP servers by folder", long_about = None)]
@@ -77,6 +85,15 @@ enum Command {
         folder: Option<PathBuf>,
         #[arg(long, default_value = "claude")]
         tool: String,
+    },
+    /// What each of a profile's config folders holds: instructions, then each item by kind.
+    /// Only reads, and runs no agent.
+    Contents {
+        /// A profile's name or id. Defaults to every profile.
+        profile: Option<String>,
+        /// Only this agent's folder, e.g. claude.
+        #[arg(long)]
+        tool: Option<String>,
     },
     /// Validate ~/.envrouter/config.json after editing it by hand, and render its MCP files and
     /// shims, as saving in the window does.
@@ -271,6 +288,9 @@ fn run(cli: &Cli, home: &Path) -> Result<ExitCode> {
             });
             Ok(ExitCode::SUCCESS)
         }
+        Command::Contents { profile, tool } => {
+            contents(cli, home, profile.as_deref(), tool.as_deref())
+        }
         Command::Apply => {
             let CliSave {
                 config,
@@ -380,6 +400,274 @@ fn status(cli: &Cli, home: &Path, agents: bool) -> Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// How long `contents` waits for one profile's folders. Longer than the window does: nothing is
+/// on screen to update later.
+const CONTENTS_WAIT: Duration = Duration::from_secs(10);
+
+/// One profile's listing, as `contents --json` prints it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileContents {
+    profile_id: String,
+    profile: String,
+    agents: Vec<AgentFolder>,
+}
+
+fn contents(cli: &Cli, home: &Path, wanted: Option<&str>, tool: Option<&str>) -> Result<ExitCode> {
+    let known = agents::known();
+    if let Some(tool) = tool {
+        if !known.iter().any(|agent| agent.command == tool) {
+            let commands: Vec<&str> = known.iter().map(|agent| agent.command.as_str()).collect();
+            return Err(Error::Invalid(printable(&format!(
+                "There's no agent named {tool}. Use one of {}.",
+                commands.join(", ")
+            ))));
+        }
+    }
+    let config = commands::get_config(home)?;
+    let mut listed = Vec::new();
+    for profile in pick_profiles(&config.profiles, wanted)? {
+        let tools = profile
+            .tools
+            .iter()
+            .map(|(command, set)| (command.clone(), set.path.clone()))
+            .collect();
+        let mut folders = commands::list_config_folders(home, &tools, CONTENTS_WAIT)?;
+        folders.retain(|folder| tool.is_none_or(|tool| folder.command == tool));
+        listed.push(ProfileContents {
+            profile_id: profile.id.clone(),
+            profile: profile.name.clone(),
+            agents: folders,
+        });
+    }
+    print(cli, &listed, || {
+        if listed.is_empty() {
+            return "No profiles yet.".into();
+        }
+        let blocks: Vec<String> = listed
+            .iter()
+            .map(|profile| contents_lines(&profile.profile, &profile.agents, &known, home))
+            .map(|lines| lines.join("\n"))
+            .collect();
+        blocks.join("\n\n")
+    });
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The profile `wanted` names, by id or else by name, or every profile without one.
+fn pick_profiles<'a>(profiles: &'a [Profile], wanted: Option<&str>) -> Result<Vec<&'a Profile>> {
+    let Some(wanted) = wanted else {
+        return Ok(profiles.iter().collect());
+    };
+    if let Some(profile) = profiles.iter().find(|profile| profile.id == wanted) {
+        return Ok(vec![profile]);
+    }
+    let named: Vec<&Profile> = profiles
+        .iter()
+        .filter(|profile| profile.name == wanted)
+        .collect();
+    let problem = match named.as_slice() {
+        [_] => return Ok(named),
+        [] => format!("There's no profile named {wanted}."),
+        _ => {
+            let ids: Vec<&str> = named.iter().map(|profile| profile.id.as_str()).collect();
+            format!(
+                "More than one profile is named {wanted}. Pass its id instead: {}.",
+                ids.join(", ")
+            )
+        }
+    };
+    Err(Error::Invalid(printable(&problem)))
+}
+
+/// `text` without control characters: a file's name or a link's target could carry escapes the
+/// terminal would obey.
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// A profile's folders as text. Every line passes through [`printable`] here, so nothing read
+/// from disk or config.json reaches the terminal unfiltered.
+fn contents_lines(
+    profile: &str,
+    folders: &[AgentFolder],
+    known: &[KnownAgent],
+    home: &Path,
+) -> Vec<String> {
+    let mut lines = vec![profile.to_string()];
+    for folder in folders {
+        let env_var = known
+            .iter()
+            .find(|agent| agent.command == folder.command)
+            .map_or("its variable", |agent| agent.env_var.as_str());
+        agent_lines(&mut lines, folder, env_var, home);
+    }
+    lines.iter().map(|line| printable(line)).collect()
+}
+
+fn agent_lines(lines: &mut Vec<String>, folder: &AgentFolder, env_var: &str, home: &Path) {
+    let note = match (folder.is_default, folder.status) {
+        (true, Status::Absent) => " (default, doesn't exist)",
+        (true, _) => " (default)",
+        (false, Status::Absent) => " (doesn't exist)",
+        (false, _) => "",
+    };
+    lines.push(format!(
+        "  {}  {}{note}",
+        folder.command,
+        tilde(Path::new(&folder.folder), home)
+    ));
+    if let Some(problem) = &folder.problem {
+        lines.push(format!("    {problem}"));
+    }
+    for unread in &folder.unread {
+        lines.push(format!(
+            "    Couldn't read {}: {}",
+            tilde(Path::new(&unread.path), home),
+            unread.reason
+        ));
+    }
+    instruction_lines(lines, &folder.instructions, home);
+    for kind in &folder.kinds {
+        let label = match kind.kind {
+            Kind::Rules => "Rules",
+            Kind::Skills => "Skills",
+            Kind::Commands => "Commands",
+            Kind::Agents => "Agents",
+            Kind::OutputStyles => "Output styles",
+        };
+        for place in &kind.folders {
+            if place.items.is_empty() && place.unread.is_empty() && !place.partial {
+                continue;
+            }
+            let path = tilde(Path::new(&place.path), home);
+            let heading = match place.scope {
+                Scope::Own => label.to_string(),
+                Scope::Shared => format!(
+                    "{label} in {path} (shared by every {} profile)",
+                    folder.command
+                ),
+                Scope::DefaultOnly => {
+                    format!("{label} in {path} (read only while {env_var} is unset)")
+                }
+                Scope::Setting => format!(
+                    "{label} in {path} (from {})",
+                    place.setting.as_deref().unwrap_or("a setting")
+                ),
+            };
+            lines.push(format!(
+                "    {heading}{}",
+                link_suffix(place.target.as_deref(), home)
+            ));
+            item_lines(lines, place, &folder.command, home);
+        }
+    }
+}
+
+/// The instructions files that are there, the first under the heading, each with what it
+/// imports.
+fn instruction_lines(lines: &mut Vec<String>, files: &[InstructionFile], home: &Path) {
+    let first_read = files
+        .iter()
+        .find(|file| file.state == InstructionState::Loaded);
+    let there = files
+        .iter()
+        .filter(|file| file.state != InstructionState::Missing);
+    for (index, file) in there.enumerate() {
+        let heading = if index == 0 { "Instructions" } else { "" };
+        let note = match file.state {
+            InstructionState::Loaded | InstructionState::Missing => String::new(),
+            InstructionState::Empty => "  (empty)".into(),
+            InstructionState::Shadowed => format!(
+                "  (not read: {} comes first)",
+                first_read.map_or("another file", |first| first.name.as_str())
+            ),
+            InstructionState::Unread => problem_suffix(file.problem.as_deref()),
+        };
+        lines.push(format!(
+            "    {heading:<12}  {}{}{note}",
+            file.name,
+            link_suffix(file.target.as_deref(), home)
+        ));
+        for import in &file.imports {
+            let note = match import.state {
+                ImportState::Loaded => String::new(),
+                ImportState::Missing => "  (doesn't exist)".into(),
+                ImportState::Unread => problem_suffix(import.problem.as_deref()),
+            };
+            lines.push(format!(
+                "{:indent$}imports {}{note}",
+                "",
+                tilde(Path::new(&import.path), home),
+                indent = 4 + 2 * usize::from(import.hop)
+            ));
+        }
+        if file.partial {
+            lines.push("      There's more here than EnvRouter lists.".into());
+        }
+    }
+}
+
+fn item_lines(lines: &mut Vec<String>, place: &KindFolder, command: &str, home: &Path) {
+    let width = place
+        .items
+        .iter()
+        .map(|item| item.name.chars().count())
+        .max()
+        .unwrap_or(0);
+    for item in &place.items {
+        lines.push(item_line(item, width, command, home));
+    }
+    for unread in &place.unread {
+        lines.push(format!(
+            "      Couldn't read {}: {}",
+            tilde(Path::new(&unread.path), home),
+            unread.reason
+        ));
+    }
+    if place.partial {
+        lines.push("      There's more here than EnvRouter lists.".into());
+    }
+}
+
+fn item_line(item: &ConfigFolderItem, width: usize, command: &str, home: &Path) -> String {
+    let mut line = format!("      {:<width$}", item.name);
+    if let Some(description) = &item.description {
+        line = format!("{line}  {description}");
+    }
+    line.push_str(&link_suffix(item.target.as_deref(), home));
+    if let Some(from) = &item.from {
+        line = format!("{line}  (from {from})");
+    }
+    let missing = match item.missing.as_slice() {
+        [] => None,
+        [only] => Some(only.clone()),
+        [init @ .., last] => Some(format!("{} or {last}", init.join(", "))),
+    };
+    match (item.skipped, missing) {
+        (Some(Skipped::Link), _) => {
+            line = format!("{line}  (skipped: {command} doesn't follow this link)");
+        }
+        (Some(Skipped::Fields), Some(missing)) => {
+            line = format!("{line}  (skipped: no {missing})");
+        }
+        (None, Some(missing)) => line = format!("{line}  (needs a {missing})"),
+        (_, None) => {}
+    }
+    line.push_str(&problem_suffix(item.problem.as_deref()));
+    line.trim_end().to_string()
+}
+
+fn link_suffix(target: Option<&str>, home: &Path) -> String {
+    target.map_or_else(String::new, |target| {
+        format!("  -> {}", tilde(Path::new(target), home))
+    })
+}
+
+fn problem_suffix(problem: Option<&str>) -> String {
+    problem.map_or_else(String::new, |problem| format!("  ({problem})"))
 }
 
 /// Installs from the files beside this command, as a release's archive lays them out.
@@ -1021,6 +1309,7 @@ fn tilde(path: &Path, home: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use envrouter_ops::config_listing::ConfigKindListing;
 
     fn plan(shell_files: &[&str], folder: FolderStep) -> UninstallReport {
         UninstallReport {
@@ -1035,6 +1324,73 @@ mod tests {
             problems: Vec::new(),
             remove_next: Vec::new(),
         }
+    }
+
+    #[test]
+    fn contents_names_the_default_folder_links_and_skipped_items_without_escapes() {
+        let item = |name: &str, description: Option<&str>| ConfigFolderItem {
+            name: name.into(),
+            description: description.map(Into::into),
+            path: String::new(),
+            target: None,
+            from: None,
+            missing: Vec::new(),
+            skipped: None,
+            problem: None,
+            opens: None,
+        };
+        let mut linked = item("deploy", Some("Ship it"));
+        linked.target = Some("/home/sam/shared/\u{1b}]0;x\u{7}deploy".into());
+        let mut skipped = item("review", None);
+        skipped.missing = vec!["description".into()];
+        skipped.skipped = Some(Skipped::Fields);
+        let folder = AgentFolder {
+            command: "claude".into(),
+            folder: "/home/sam/.claude".into(),
+            is_default: true,
+            status: Status::Listed,
+            problem: None,
+            instructions: Vec::new(),
+            kinds: vec![ConfigKindListing {
+                kind: Kind::Skills,
+                folders: vec![KindFolder {
+                    path: "/home/sam/.claude/skills".into(),
+                    target: None,
+                    scope: Scope::Own,
+                    setting: None,
+                    items: vec![linked, skipped],
+                    unread: Vec::new(),
+                    partial: false,
+                }],
+            }],
+            unread: Vec::new(),
+        };
+        assert_eq!(
+            contents_lines("Work", &[folder], &[], Path::new("/home/sam")),
+            [
+                "Work",
+                "  claude  ~/.claude (default)",
+                "    Skills",
+                "      deploy  Ship it  -> ~/shared/]0;xdeploy",
+                "      review  (skipped: no description)",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_profile_is_picked_by_id_and_a_shared_name_is_refused() {
+        let profiles: Vec<Profile> = ["1", "2"]
+            .map(|id| Profile {
+                id: id.into(),
+                name: "Work".into(),
+                ..Profile::default()
+            })
+            .into();
+        let picked = pick_profiles(&profiles, Some("2")).unwrap();
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].id, "2");
+        let err = pick_profiles(&profiles, Some("Work")).unwrap_err();
+        assert!(err.to_string().contains("1, 2"), "{err}");
     }
 
     #[test]

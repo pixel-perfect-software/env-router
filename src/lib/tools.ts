@@ -123,6 +123,15 @@
 //   imports must stay inside a git root or the file's own folder, hence 0 `importHops`. A `:` in a
 //   command's file name becomes `_`. A linked output style must point inside home or `QWEN_HOME`.
 //   TOML commands are deprecated and left out.
+//   What the listing adds (#177), all registry-only too. `skipsWithout` is set only where the agent is
+//   known to skip an item without a required field: Claude's agents (documented), Codex's skills and
+//   agents and Qwen's skills and agents (source). Claude's `synced` skills come from claude.ai. A
+//   Codex skill's linked `SKILL.md` is `marker: ignored`, and `fieldOrTarget` is its naming of a
+//   linked skill. Copilot reads `~/.agents/skills` only with `COPILOT_HOME` unset (`alsoInDefault`,
+//   from the config-dir reference). `dirsIn` and `namesIn` are settings that change what is listed:
+//   Copilot's `skillDirectories`, Qwen's `skills.directories` and `context.fileName`, read from the
+//   folder's own `settings.json` only, not from project or system settings, `COPILOT_SKILLS_DIRS`,
+//   Copilot's old snake_case keys or Qwen's disabled-skill lists.
 // - `install` is each vendor's own one-line installer (claude: claude.ai/install.sh, the native
 //   installer in the Claude Code docs; copilot: gh.io/copilot-install, the install script in the
 //   Copilot CLI docs; both checked 2026-10-24; codex: chatgpt.com/codex/install.sh, in its README,

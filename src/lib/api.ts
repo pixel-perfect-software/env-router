@@ -3,6 +3,7 @@
 
 import { invoke } from '@tauri-apps/api/core'
 import type {
+  AgentFolder,
   ConfigFault,
   ConfigState,
   Editor,
@@ -94,6 +95,12 @@ export const getMcpTools = () => invoke<Record<string, ToolInfo[]>>('get_mcp_too
 
 /** MCP servers the agents already define in their own files (as `payload` describes the agents and profiles). Read only. */
 export const importCandidates = (payload: ConfigState) => invoke<ImportCandidate[]>('import_candidates', { payload })
+/**
+ * What each registry agent's config folder holds, in registry order. `tools`: command to folder as typed, saved or not; an agent
+ * without one lists its default folder. Read only; answers within about 2 s.
+ */
+export const listConfigFolders = (tools: Record<string, string>) => invoke<AgentFolder[]>('list_config_folders', { tools })
+
 /** The servers in pasted JSON. Rejects with a message to show as is. */
 export const parseMcpJson = (text: string) => invoke<Pasted>('parse_mcp_json', { text })
 

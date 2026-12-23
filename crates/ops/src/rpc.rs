@@ -40,6 +40,7 @@ pub const COMMANDS: &[&str] = &[
     "npm_dist_tags",
     "get_mcp_tools",
     "import_candidates",
+    "list_config_folders",
     "parse_mcp_json",
     "search_mcp_registry",
     "uninstall",
@@ -250,6 +251,14 @@ async fn dispatch(home: &Path, command: &str, args: Value, probe: AgentProbe) ->
             let Payload { payload } = parse(args)?;
             to_value(commands::import_candidates(home, &payload))
         }
+        "list_config_folders" => {
+            let Tools { tools } = parse(args)?;
+            to_value(commands::list_config_folders(
+                home,
+                &tools,
+                commands::CONFIG_FOLDERS_WAIT,
+            )?)
+        }
         "parse_mcp_json" => {
             let Text { text } = parse(args)?;
             to_value(commands::parse_mcp_json(&text)?)
@@ -330,6 +339,11 @@ struct Package {
 #[derive(Deserialize)]
 struct Payload {
     payload: ConfigState,
+}
+
+#[derive(Deserialize)]
+struct Tools {
+    tools: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]

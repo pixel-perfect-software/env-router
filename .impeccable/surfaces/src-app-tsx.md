@@ -31,6 +31,10 @@ The user asked for a design and UI/UX pass ("native support is always our goal b
 
 Below the curated entries, the Catalog can search the Official MCP Registry, only once the user presses its plain button; the curated layer stays first and keeps its count. Rows reuse the catalog row (ServerMark, label, caption facts, description) and add the registry name and version in mono, so the publisher shows. The section carries the attribution "Data from the Official MCP Registry" and says entries aren't reviewed; nothing in it suggests affiliation (no registry logo, no "official integration"). Operate mode: no new components, tokens or accent.
 
+## What a config folder holds (2026-12-23, #177)
+
+Under each agent's row in the profile inspector, a disclosure lists what that folder holds (instructions and imports, then each kind), read only; a click opens the file in the user's editor. The user chose the placement and the click. Operate mode: the tool filter's disclosure, no new token, colour, component family or accent (DESIGN.md, Profile Inspector).
+
 ## Unresolved
 
 App icon and tray glyph are decided (see the src-tauri-icons brief); the titlebar shows the icon's small cut before the app name. Agents offered: Claude Code and Copilot CLI (src/lib/agents.json); Codex and Gemini CLI are future add-ons. Saving creates missing agent folders inside home. opencode and Aider are excluded because their variables don't separate logins.

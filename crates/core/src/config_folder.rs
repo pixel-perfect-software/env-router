@@ -5,7 +5,7 @@
 
 use std::path::{Component, Path};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// One agent's config folder. Every path in it is relative to the folder.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -29,6 +29,19 @@ pub struct Instructions {
     /// How deep `@path` lines reach files anywhere on disk; 0: not at all.
     pub import_hops: u8,
     pub links: Links,
+    /// The setting that replaces [`Instructions::files`] with names of the user's own.
+    #[serde(default)]
+    pub names_in: Option<SettingKey>,
+}
+
+/// One key of one of the folder's settings files.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SettingKey {
+    /// One of [`ConfigFolder::mixed`].
+    pub file: String,
+    /// The key, one part per level of objects.
+    pub key: Vec<String>,
 }
 
 /// Which of [`Instructions::files`] the agent reads.
@@ -53,15 +66,33 @@ pub struct ConfigKind {
     /// Fields an item needs.
     pub required: Vec<String>,
     pub links: KindLinks,
+    /// The agent skips an item that lacks a required field; false: nobody knows that it does.
+    #[serde(default)]
+    pub skips_without: bool,
     /// Entries at the top of `dir` that the agent fills itself.
     #[serde(default)]
-    pub managed: Vec<String>,
+    pub managed: Vec<Managed>,
     /// Folders every profile reads too, `~`-based.
     #[serde(default)]
     pub also_in: Vec<String>,
+    /// Folders the agent reads too while its variable is unset, `~`-based.
+    #[serde(default)]
+    pub also_in_default: Vec<String>,
+    /// The setting that names more folders of this kind.
+    #[serde(default)]
+    pub dirs_in: Option<SettingKey>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+/// An entry of a kind's folder that the agent fills itself.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Managed {
+    pub entry: String,
+    /// Where the agent gets what it puts there.
+    pub from: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Rules,
@@ -87,6 +118,8 @@ pub enum ItemShape {
 pub enum NameRule {
     /// By a field in its file, else by its own file or folder name.
     Field,
+    /// As [`NameRule::Field`], but a linked item without the field takes its target's name.
+    FieldOrTarget,
     /// By its path below the kind's folder, joined with this.
     Path(String),
 }
@@ -97,6 +130,9 @@ pub enum NameRule {
 pub struct KindLinks {
     pub folder: Links,
     pub item: Links,
+    /// To the marker file of a folder item, where that differs from `item`.
+    #[serde(default)]
+    pub marker: Option<Links>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -175,10 +211,27 @@ mod tests {
                     kind.kind
                 );
                 assert!(
-                    kind.also_in.iter().all(|path| path.starts_with("~/")),
+                    kind.also_in
+                        .iter()
+                        .chain(&kind.also_in_default)
+                        .all(|path| path.starts_with("~/")),
                     "{}: {:?}",
                     agent.command,
-                    kind.also_in
+                    kind.kind
+                );
+            }
+            assert!(agent.default_path.starts_with("~/"), "{}", agent.command);
+            // A setting is read from a file that may be read for named keys, and no other.
+            for setting in config
+                .instructions
+                .names_in
+                .iter()
+                .chain(config.kinds.iter().filter_map(|kind| kind.dirs_in.as_ref()))
+            {
+                assert!(
+                    config.mixed.contains(&setting.file) && !setting.key.is_empty(),
+                    "{}: {setting:?}",
+                    agent.command
                 );
             }
         }

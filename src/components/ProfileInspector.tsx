@@ -13,14 +13,17 @@ import { listOf, plural } from '../lib/text'
 import { KNOWN_TOOLS } from '../lib/tools'
 import type { McpServer, Profile, ToolInfo } from '../lib/types'
 import { setUnsaved } from '../lib/unsaved'
+import { useConfigFolders } from '../lib/useConfigFolders'
 import { useFolderDrop } from '../lib/useFolderDrop'
+import { ConfigContents } from './ConfigContents'
 import { AgentMark } from './icons'
 import { ServerMark } from './ServerMark'
 import {
   Button,
   CheckBox,
-  ChevronIcon,
   CloseIcon,
+  DISCLOSED,
+  DisclosureButton,
   DropIcon,
   FolderIcon,
   Footer,
@@ -28,6 +31,7 @@ import {
   invalidProps,
   PlusIcon,
   ProfileDot,
+  StatusTile,
   TextField,
   ValueText,
 } from './ui'
@@ -112,6 +116,7 @@ export function ProfileInspector({
   // Whether a server this profile hands out is one some agent skips: the line under the list then says it doesn't hold for every row.
   const someSkipped = [...servers].some((name) => library[name] && skippedBy(library[name].transport).length > 0)
   const { revealLabelOf } = usePlatform()
+  const contents = useConfigFolders(toolPaths)
 
   useEffect(() => {
     nameField.current?.focus()
@@ -334,9 +339,9 @@ export function ProfileInspector({
             </Button>
           </fieldset>
 
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="mb-1.5 text-small font-medium text-ink-2">Agents</legend>
-            <ul className="space-y-3">
+            <ul className="space-y-3" aria-busy={contents.loading}>
               {KNOWN_TOOLS.map((tool) => (
                 <li key={tool.command}>
                   <label htmlFor={`tool-${tool.command}`} className="mb-1 flex items-center gap-2 text-small">
@@ -372,9 +377,23 @@ export function ProfileInspector({
                       Install it with <code className="font-mono break-all text-ink select-text">{tool.install}</code>
                     </p>
                   )}
+                  <ConfigContents
+                    agent={tool}
+                    folder={contents.folders.find((f) => f.command === tool.command)}
+                    home={home}
+                    reading={contents.slow}
+                  />
                 </li>
               ))}
             </ul>
+            {contents.error && (
+              <p role="alert" className="mt-3 flex gap-1.5 text-small text-ink-2 select-text">
+                <StatusTile tone="warn" size={14} badge />
+                <span className="min-w-0">
+                  <ValueText text={contents.error} home={home} />
+                </span>
+              </p>
+            )}
             <p className="mt-3 text-caption text-ink-2">A new folder starts logged out: run the agent there once and sign in.</p>
           </fieldset>
 
@@ -561,18 +580,9 @@ function ToolFilter({
   return (
     <div className={`${UNDER_ROW} pb-1`}>
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen((o) => !o)}
-          className="-ml-1 flex min-h-[26px] items-center gap-1 rounded-control px-1 text-caption text-ink-2 hover:text-ink"
-        >
-          <span className={`transition-transform duration-150 ease-settle ${open ? 'rotate-90' : ''}`}>
-            <ChevronIcon />
-          </span>
+        <DisclosureButton open={open} controls={id} onToggle={() => setOpen((o) => !o)}>
           {summary}
-        </button>
+        </DisclosureButton>
         {open && (
           <span className="ml-auto flex gap-3">
             <Button
@@ -595,7 +605,7 @@ function ToolFilter({
         )}
       </div>
       {open && (
-        <ul id={id} className="mt-1 ml-[5px] pl-2.5 hair-l">
+        <ul id={id} className={DISCLOSED}>
           {tools.map((tool) => {
             const enabled = !off.includes(tool.name)
             return (
