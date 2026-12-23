@@ -48,6 +48,9 @@ selection of MCP servers from a library you keep in the app:
   history and most logins stay separate (Copilot, Codex and Qwen Code share a few: [what a home
   leaves shared](#-what-a-home-leaves-shared)).
   The deepest matching folder picks the profile.
+- 🗂️ **See what a profile holds.** Instructions, rules, skills, commands, agents and output styles,
+  under each agent in the profile's editor or with `envrouter contents`, without running an agent
+  ([what's in a config folder](#%EF%B8%8F-whats-in-a-config-folder)).
 - 🔌 **Per-folder MCP servers.** Keep one server library and choose which profiles load each
   server. Turn off individual tools per profile once a check has listed them.
 - 📥 **Import, paste and catalog.** Bring in the servers your agents already define (EnvRouter only
@@ -440,6 +443,39 @@ To see EnvRouter's own files, the menu bar icon's menu and the Shells panel show
 Finder (Files off macOS) and open `~/.envrouter`, and a profile card's right-click menu opens the
 folder its MCP files are written to.
 
+## 🗂️ What's in a config folder
+
+A profile's config folder doesn't start with what your default one has, so it helps to see what's
+in it. Under each agent in a profile's editor, a line counts what that agent's folder holds. Open
+it to read the instructions files (and what Claude Code's `@path` lines import), then every rule,
+skill, command, agent and output style the agent has there, each with its name and one-line
+description. Click one to open its file in your editor (a file outside your home folder, or one
+that leads to a login, has nothing to click). It follows the folder you've typed, saved
+or not, and `envrouter contents` prints the same from a terminal. EnvRouter only reads: it writes
+nothing and runs no agent.
+
+- 🏠 **Default folders.** An agent the profile leaves unset lists the folder it uses by itself.
+- 🔗 **Links and shared folders.** A linked item shows where it points. `~/.agents/skills`, and the
+  folders Copilot CLI's `skillDirectories` or Qwen Code's `skills.directories` name, are listed
+  apart, and Claude Code's synced skills say they're from claude.ai.
+- ⚠️ **What an agent would pass over.** A Claude Code agent file with no `name` or `description`
+  is marked as skipped, as is anything else the agent is known to skip. Where that isn't known,
+  it says the field is needed.
+- 🔒 **Never your logins.** A credential file isn't opened, however a link, an import or a setting
+  leads to it.
+
+What it doesn't tell you:
+
+- It lists what's in the folder, not what the agent loaded in a session. Claude Code's and Copilot
+  CLI's rules here come from their docs, Codex CLI's and Qwen Code's from their source.
+- Of the settings, only Copilot's `skillDirectories` and Qwen Code's `context.fileName` and
+  `skills.directories` are read, from the config folder's own `settings.json`. Project and system
+  settings, `COPILOT_SKILLS_DIRS`, Copilot's old snake_case keys and Qwen Code's disabled-skill
+  lists aren't.
+- Plugins aren't listed.
+- Duplicate names, agent names Claude Code refuses, unknown keys in a Codex agent's TOML and a
+  Qwen Code output style linked outside your home folder aren't flagged.
+
 ## ⌨️ CLI commands
 
 `envrouter` runs the same operations as the window:
@@ -452,13 +488,14 @@ folder its MCP files are written to.
 | `envrouter editor on\|off <editor> [--agent <command>]`         | Routes an editor extension (`code`, `cursor`, `remote-code` for the VS Code Server, …)                                                                                                                                                                   |
 | `envrouter check [folder] [--tool <command>] [--shell <shell>]` | Starts a shell the way a new terminal would and reports what running the agent there does; exits 1 unless it's routed, when Codex won't start there because one of its own files defines a server of the profile's with the other transport, and names the token variable that signs Copilot in instead of the folder's login (still exit 0) |
 | `envrouter explain [folder] [--tool <command>]`                 | Which profile the saved config picks, without starting a shell                                                                                                                                                                                           |
+| `envrouter contents [profile] [--tool <command>]`             | What each of a profile's config folders holds: instructions, then each item by kind. A profile is a name or an id; without one, every profile, and without `--tool`, every agent |
 | `envrouter apply`                                               | Validates `~/.envrouter/config.json` after you edit it by hand, and renders its MCP files and shims                                                                                                                                                      |
 | `envrouter secret set <ID>`                                     | Stores the value of a server's secret in the system's store: piped in, or typed without echo; never on the command line                                                                                                                                  |
 | `envrouter secret list`                                         | Each secret the config refers to, the servers that use it, and whether it's stored (`unknown` when the store can't be read)                                                                                                                              |
 | `envrouter uninstall [--yes] [--dry-run]`                       | Turns routing off everywhere, deletes the stored MCP secrets, `~/.envrouter` and the window's own data, and names the commands that remove the app and the CLI (see Uninstall below)                                                                     |
 | `envrouter rpc`                                                 | Answers the window's commands as JSON lines, one per line each way, so another program (later, a window managing a WSL distro) can drive this machine                                                                                                    |
 
-`--tool` defaults to `claude`; pass `--tool copilot` for Copilot CLI, `--tool codex` for Codex CLI or `--tool qwen` for Qwen Code. `--shell` defaults to your
+`--tool` defaults to `claude` (except for `contents`); pass `--tool copilot` for Copilot CLI, `--tool codex` for Codex CLI or `--tool qwen` for Qwen Code. `--shell` defaults to your
 login shell. Add `--json` to any command for machine-readable output.
 
 🔑 **A token in your terminal beats the folder's Copilot login.** Copilot CLI signs in with the first of `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` that a terminal exports, ahead of the login saved in the routed `COPILOT_HOME`. Check Folder and `envrouter check` name it (the variable's name only, never its value) so a folder routed to Work doesn't quietly run as your personal account; unset it to use the folder's login.

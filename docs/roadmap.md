@@ -781,12 +781,18 @@ Copilot's `skill add`), so sharing links items one by one inside real folders, n
    named by path with `/` as `:`, Copilot's agents with `/` as `--`), whether it's shared only item
    by item, and the paths EnvRouter never reads or writes. Rust reads kinds, not agents.
    **Built in #228:** Claude, Copilot, Codex and Qwen each have one, registry-only (no config version), and
-   `ops::config_folder` finds the items by it; nothing in the window or the CLI uses it yet. No
+   `ops::config_folder` finds the items by it; the window and the CLI first use it in #177. No
    agent was run: Claude and Copilot rest on their docs, Codex and Qwen on source, and most of
    Claude's and Copilot's link behaviour is marked `unchecked` for #178 to confirm.
 2. **#177: a profile's instructions, commands, skills and agents can't be seen.** A read-only
    listing in the inspector and the CLI, flagging a Claude agent file Claude would skip, links
    with their targets, claude.ai's synced skills and Codex's `~/.agents/skills`.
+   **Built:** `list_config_folders` in the window, rpc and `envrouter contents`: instructions and
+   Claude's imports, then each item by kind with its description and flags, never opening a login.
+   No agent was run, so what's marked as skipped rests on the docs and source behind #176. Project
+   and system settings, `COPILOT_SKILLS_DIRS`, Copilot's old snake_case keys, Qwen's disabled-skill
+   lists and plugins aren't read; duplicate names, Claude's refused agent names, unknown keys in
+   Codex's agent TOML and Qwen output styles linked outside home aren't flagged.
 3. **#178: skills, commands and agents can't be shared across profiles.** Item-level links from
    one source, recorded as EnvRouter's, never replacing a real file, removed on unshare and
    uninstall; Claude's `CLAUDE.md` through a marked `@path` line. Whether Copilot's skills go
