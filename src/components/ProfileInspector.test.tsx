@@ -154,3 +154,64 @@ describe('a Save that fails on a field', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })
+
+describe('what an agent folder holds', () => {
+  const line = (agent: string) => inspector().findByRole('button', { name: new RegExp(`^${agent}: `) })
+
+  it("lists a saved profile's items with their descriptions and flags, and keeps focus and Escape through Show All", async () => {
+    const user = await open('?scenario=populated')
+    await user.click(await screen.findByRole('button', { name: 'Edit Work' }))
+    const claude = await line('Claude Code')
+    expect(claude.textContent).toContain('Instructions, 2 rules, 11 skills, 2 commands, 3 agents, 1 output style')
+    expect(claude.textContent).toContain("1 skipped, 3 couldn't be read")
+    await user.click(claude)
+    expect(inspector().getByRole('button', { name: 'Open lint, a skill, in your editor' })).toBeTruthy()
+    expect(inspector().getByText('Linked from ~/dotfiles/agents/skills/lint')).toBeTruthy()
+    expect(inspector().getByText('No description, so Claude Code skips it')).toBeTruthy()
+    const invoked = spyOnInvoke()
+    await user.click(inspector().getByRole('button', { name: 'Open /sub:nested, a command, in your editor' }))
+    expect(invoked).toHaveBeenCalledWith('open_in_editor', { path: '/Users/sam/.claude-work/commands/sub/nested' }, undefined)
+
+    await user.click(inspector().getByRole('button', { name: 'Show All 11 skills for Claude Code' }))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open release-check, a skill, in your editor')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('lists the folder a path is edited to, and drops a late answer for the one before', async () => {
+    const user = await open('?scenario=populated')
+    // Holds back the answer for the saved folder, so it lands after the edited one's.
+    const { __TAURI_INTERNALS__: internals } = window as unknown as {
+      __TAURI_INTERNALS__: { invoke: (command: string, ...rest: unknown[]) => Promise<unknown> }
+    }
+    const real = internals.invoke
+    let release = () => {}
+    let held = false
+    spyOn(internals, 'invoke').mockImplementation((command, ...rest) => {
+      const answer = real.call(internals, command, ...rest)
+      if (command !== 'list_config_folders' || held) return answer
+      held = true
+      return new Promise((resolve) => {
+        release = () => resolve(answer)
+      })
+    })
+    await user.click(await screen.findByRole('button', { name: 'Edit Work' }))
+    const field = inspector().getByLabelText(/^Claude Code/)
+    await user.clear(field)
+    await user.type(field, '~/.claude-personal')
+    await waitFor(async () => expect((await line('Claude Code')).textContent).toContain('Instructions, 1 skill'))
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect((await line('Claude Code')).textContent).toContain('Instructions, 1 skill')
+    expect(document.activeElement).toBe(field)
+  })
+
+  it("leaves the other agents listed when one's folder fails, and still saves", async () => {
+    const user = await open('?scenario=populated&folders=slow')
+    await user.click(await screen.findByRole('button', { name: 'Edit Work' }))
+    expect(await inspector().findByText(/didn't answer in time/, {}, { timeout: 3000 })).toBeTruthy()
+    expect(await line('Copilot CLI')).toBeTruthy()
+    await user.click(inspector().getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})

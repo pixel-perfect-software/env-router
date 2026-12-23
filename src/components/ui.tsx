@@ -4,7 +4,7 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react'
 import { tildify } from '../lib/paths'
-import { SearchIcon } from './icons'
+import { ChevronIcon, SearchIcon } from './icons'
 
 type ButtonKind = 'push' | 'primary' | 'plain'
 type ButtonSize = 'regular' | 'large' | 'toolbar'
@@ -353,6 +353,40 @@ export function Mark({ kind, className = '' }: { kind: MarkKind; className?: str
         </svg>
       )
   }
+}
+
+/** The body a `DisclosureButton` opens: a hairline down its left, under the chevron. */
+export const DISCLOSED = 'mt-1 ml-[5px] pl-2.5 hair-l'
+
+/**
+ * A line that opens what's under it: a chevron and a caption. `controls` is the id of the body. Positioned, so a screen-reader-only
+ * label inside it stays in the scrolling body; one that isn't hangs below the window and lets the whole page scroll.
+ */
+export function DisclosureButton({
+  open,
+  controls,
+  onToggle,
+  children,
+}: {
+  open: boolean
+  controls: string
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+      className="relative -ml-1 flex min-h-[26px] items-center gap-1 rounded-control px-1 py-1.5 text-left text-caption text-ink-2 hover:text-ink"
+    >
+      <span className={`transition-transform duration-150 ease-settle ${open ? 'rotate-90' : ''}`}>
+        <ChevronIcon />
+      </span>
+      {children}
+    </button>
+  )
 }
 
 export {

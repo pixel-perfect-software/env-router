@@ -4,6 +4,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { afterEach, beforeEach, describe, expect, it, resetModules, spyOn, stubGlobal, timers } from 'provino'
 import type {
+  AgentFolder,
   ConfigState,
   Editor,
   EditorStatus,
@@ -432,5 +433,13 @@ describe('uninstall', () => {
     expect(await call('open_help', { link: 'reportIssue' })).toBeNull()
     await call('set_unsaved_edits', { unsaved: false })
     await call('quit_app')
+  })
+})
+
+describe('config folders', () => {
+  it("answers an unusable path in the backend's words", async () => {
+    const call = await boot('?scenario=populated')
+    const folders = await call<AgentFolder[]>('list_config_folders', { tools: { claude: 'work/claude' } })
+    expect(folders[0].problem).toBe("work/claude can't be used: give a full path, or one under ~, without `..`.")
   })
 })

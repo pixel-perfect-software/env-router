@@ -22,6 +22,8 @@
 // - `&agents=` which agents are on a new terminal's PATH: a list of commands (`claude`, `claude,copilot`), `none`, or `unknown` (the
 //   shell didn't say, so nothing is marked). Every agent the window offers is there unless it says otherwise; VS Code and Insiders carry
 //   Claude Code's extension (see the editors below), so Claude isn't marked in a window that has them even with `none`.
+// - `&folders=` what an agent's config folder holds in the profile inspector: slow (Claude Code's doesn't answer in time), partial
+//   (more skills than were listed) or empty (every folder that's there holds nothing). Otherwise made-up folders, one of everything.
 // - `&gone=~/dev,~/notes`: those folders aren't on disk any more, so showing one in Finder says so, as `commands::locate` does.
 // - `&shim=stale`: the installed shim doesn't match the app's, until a save reinstalls it.
 // - `&store=off`: there's no secret store, so saving a secret (or checking a server that needs
@@ -63,7 +65,10 @@ import platformWords from '../lib/platformWords.json'
 import { ideHooks, KNOWN_TOOLS, withAgents } from '../lib/tools'
 import type {
   AgentDef,
+  AgentFolder,
   ConfigFault,
+  ConfigFolderItem,
+  ConfigKindListing,
   ConfigState,
   Editor,
   EditorStatus,
@@ -71,6 +76,9 @@ import type {
   HelpLink,
   IdeHook,
   ImportCandidate,
+  InstructionFile,
+  InstructionImport,
+  KindFolder,
   McpDialect,
   McpServer,
   McpValue,
@@ -89,6 +97,7 @@ import type {
   ShellStatus,
   ToolInfo,
   UninstallReport,
+  Unread,
 } from '../lib/types'
 import { parseToml, TomlError } from './miniToml'
 
@@ -1182,6 +1191,204 @@ const uninstall = (dryRun: boolean): UninstallReport => {
   return { ...report, secrets, folder: dryRun ? 'wouldDelete' : 'deleted' }
 }
 
+// `config_listing::list`: what each agent's config folder holds. Made-up folders, by path, holding one of everything the inspector
+// shows; a folder this doesn't know isn't there.
+
+/** `&folders=slow` (Claude Code's folder never answers), `partial` (more skills than were listed) or `empty` (every folder holds nothing). */
+const folderState = params.get('folders')
+
+const LOGIN_PROBLEM = "It leads to a login, so EnvRouter doesn't read it."
+
+const item = (dir: string, name: string, description: string | null = null, more: Partial<ConfigFolderItem> = {}): ConfigFolderItem => {
+  const path = `${dir}/${name.split(':').join('/')}`
+  return { name, description, path, target: null, from: null, missing: [], skipped: null, problem: null, opens: path, ...more }
+}
+
+const instruction = (dir: string, name: string, state: InstructionFile['state'], more: Partial<InstructionFile> = {}): InstructionFile => {
+  const path = `${dir}/${name}`
+  return { name, path, target: null, state, problem: null, opens: state === 'missing' ? null : path, imports: [], ...more }
+}
+
+const imported = (path: string, hop: number, state: InstructionImport['state'] = 'loaded', problem: string | null = null): InstructionImport => ({
+  path,
+  hop,
+  state,
+  problem,
+  opens: state === 'loaded' ? path : null,
+})
+
+const INSTRUCTION_NAMES: Record<string, string[]> = {
+  claude: ['CLAUDE.md'],
+  copilot: ['copilot-instructions.md'],
+  codex: ['AGENTS.override.md', 'AGENTS.md'],
+  qwen: ['QWEN.md', 'AGENTS.md'],
+}
+/** Each agent's kinds, and the folder each is kept in. */
+const KIND_DIRS: Record<string, [ConfigKindListing['kind'], string][]> = {
+  claude: [
+    ['rules', 'rules'],
+    ['skills', 'skills'],
+    ['commands', 'commands'],
+    ['agents', 'agents'],
+    ['outputStyles', 'output-styles'],
+  ],
+  copilot: [
+    ['rules', 'instructions'],
+    ['skills', 'skills'],
+    ['agents', 'agents'],
+  ],
+  codex: [
+    ['skills', 'skills'],
+    ['agents', 'agents'],
+  ],
+  qwen: [
+    ['rules', 'rules'],
+    ['skills', 'skills'],
+    ['commands', 'commands'],
+    ['agents', 'agents'],
+    ['outputStyles', 'output-styles'],
+  ],
+}
+
+interface MockFolder {
+  instructions?: InstructionFile[]
+  /** The folder's own items by kind, given that kind's folder. */
+  own?: Partial<Record<ConfigKindListing['kind'], (dir: string) => ConfigFolderItem[]>>
+  unread?: Partial<Record<ConfigKindListing['kind'], (dir: string) => Unread[]>>
+}
+
+const WORK = `${HOME}/.claude-work`
+const DOTFILES = `${HOME}/dotfiles/agents`
+const SKILL_NAMES = ['changelog', 'db-migrate', 'incident-notes', 'pr-summary', 'release-check', 'standup', 'triage-flaky-tests']
+
+/** Folders that are there, by expanded path. */
+const mockFolders: Record<string, MockFolder> = {
+  [WORK]: {
+    instructions: [
+      instruction(WORK, 'CLAUDE.md', 'loaded', {
+        imports: [
+          imported(`${HOME}/.claude/CLAUDE.md`, 1),
+          imported(`${DOTFILES}/shared/company/engineering/typescript/house-style-guide.md`, 2),
+          imported(`${WORK}/team-rules.md`, 1, 'missing'),
+          imported(`${HOME}/.claude-personal/.credentials.json`, 1, 'unread', LOGIN_PROBLEM),
+        ],
+      }),
+    ],
+    own: {
+      rules: (dir) => [item(dir, 'api/errors'), item(dir, 'testing')],
+      skills: (dir) => [
+        item(dir, 'deploy', 'Ship the current branch to staging, then wait for the health checks to pass before saying it is done'),
+        item(dir, 'lint', 'Fix lint errors', { target: `${DOTFILES}/skills/lint` }),
+        item(dir, 'notes', 'Meeting notes', { from: 'claude.ai' }),
+        item(dir, 'quarterly-infrastructure-cost-review-and-forecast', 'Summarises the cloud bill'),
+        ...SKILL_NAMES.map((name) => item(dir, name, `The ${name} checklist`)),
+      ],
+      commands: (dir) => [item(dir, 'ship', 'Open a pull request'), item(dir, 'sub:nested', 'Run the nested checks')],
+      agents: (dir) => [
+        item(dir, 'reviewer', 'Reviews a diff for risky changes'),
+        item(dir, 'triage', null, { missing: ['description'], skipped: 'fields' }),
+        item(dir, 'secrets', null, { problem: LOGIN_PROBLEM, target: `${HOME}/.claude-personal/.credentials.json`, opens: null }),
+      ],
+      outputStyles: (dir) => [item(dir, 'terse', 'Answers in as few words as it can')],
+    },
+    unread: { skills: (dir) => [{ path: `${dir}/old-skill`, reason: 'the link leads nowhere' }] },
+  },
+  [`${HOME}/.claude-personal`]: {
+    instructions: [instruction(`${HOME}/.claude-personal`, 'CLAUDE.md', 'empty')],
+    own: { skills: (dir) => [item(dir, 'journal', "Write up the day's work")] },
+  },
+  [`${HOME}/.claude-northwind`]: {},
+  [`${HOME}/.claude`]: {
+    instructions: [instruction(`${HOME}/.claude`, 'CLAUDE.md', 'loaded')],
+    own: { commands: (dir) => [item(dir, 'standup', 'What changed since yesterday')] },
+  },
+  [`${HOME}/.copilot-work`]: {
+    instructions: [instruction(`${HOME}/.copilot-work`, 'copilot-instructions.md', 'loaded')],
+    own: {
+      rules: (dir) => [item(dir, 'typescript')],
+      agents: (dir) => [item(dir, 'planner', null, { missing: ['description'] })],
+    },
+  },
+  [`${HOME}/.copilot`]: { own: { skills: (dir) => [item(dir, 'explain', 'Explain the selected code')] } },
+  [`${HOME}/.codex`]: {
+    instructions: [
+      instruction(`${HOME}/.codex`, 'AGENTS.override.md', 'loaded'),
+      instruction(`${HOME}/.codex`, 'AGENTS.md', 'shadowed', { target: `${DOTFILES}/AGENTS.md` }),
+    ],
+    own: {
+      skills: (dir) => [
+        item(dir, 'bisect', 'Find the commit that broke it'),
+        item(dir, 'changelog', 'Draft release notes', { target: `${DOTFILES}/skills/changelog/SKILL.md`, skipped: 'link' }),
+      ],
+    },
+  },
+  [`${HOME}/.qwen`]: {
+    instructions: [instruction(`${HOME}/.qwen`, 'QWEN.md', 'missing'), instruction(`${HOME}/.qwen`, 'AGENTS.md', 'loaded')],
+    own: { agents: (dir) => [item(dir, 'tester', 'Writes and runs the tests')] },
+  },
+}
+
+const listFolders = (tools: Record<string, string>): AgentFolder[] =>
+  KNOWN_TOOLS.map(({ command, defaultPath }) => {
+    const typed = tools[command]?.trim()
+    const isDefault = !typed
+    const raw = typed || defaultPath
+    const failed = (folder: string, problem: string): AgentFolder => ({
+      command,
+      folder,
+      isDefault,
+      status: 'failed',
+      problem,
+      instructions: [],
+      kinds: [],
+      unread: [],
+    })
+    const folder = toolDir(raw)
+    if (folder === null) return failed(raw, `${raw} can't be used: give a full path, or one under ~, without \`..\`.`)
+    if (folderState === 'slow' && command === 'claude') return failed(folder, `${folder} didn't answer in time.`)
+    const found = Object.keys(mockFolders).includes(folder) ? mockFolders[folder] : undefined
+    const held = folderState === 'empty' ? undefined : found
+    const kindFolder = (path: string, scope: KindFolder['scope'], items: ConfigFolderItem[], setting: string | null = null): KindFolder => ({
+      path,
+      target: null,
+      scope,
+      setting,
+      items,
+      unread: [],
+      partial: false,
+    })
+    const kinds = KIND_DIRS[command].map(([kind, dir]): ConfigKindListing => {
+      const path = `${folder}/${dir}`
+      const own = kindFolder(path, 'own', held?.own?.[kind]?.(path) ?? [])
+      own.unread = held?.unread?.[kind]?.(path) ?? []
+      own.partial = folderState === 'partial' && kind === 'skills' && own.items.length > 0
+      const folders = [own]
+      // `~/.agents/skills`, which Codex and Qwen always read, and Copilot only with its variable unset.
+      const agentsDir = `${HOME}/.agents/skills`
+      const shared = folderState === 'empty' ? [] : [item(agentsDir, 'commit-style', 'How commits are written here')]
+      if (kind === 'skills' && (command === 'codex' || command === 'qwen')) folders.push(kindFolder(agentsDir, 'shared', shared))
+      if (kind === 'skills' && command === 'copilot') {
+        if (isDefault) folders.push(kindFolder(agentsDir, 'defaultOnly', shared))
+        // Work's settings.json names one more folder.
+        if (folder === `${HOME}/.copilot-work` && held) {
+          const named = `${HOME}/work/skills`
+          folders.push(kindFolder(named, 'setting', [item(named, 'oncall', 'Who to page, and when')], 'skillDirectories'))
+        }
+      }
+      return { kind, folders }
+    })
+    return {
+      command,
+      folder,
+      isDefault,
+      status: found ? 'listed' : 'absent',
+      problem: null,
+      instructions: held?.instructions ?? INSTRUCTION_NAMES[command].map((name) => instruction(folder, name, 'missing')),
+      kinds,
+      unread: [],
+    }
+  })
+
 const respond = async (cmd: string, args: unknown): Promise<unknown> => {
   const a = (args ?? {}) as Record<string, unknown>
   if (uninstalled && !cmd.startsWith('plugin:') && !UNGUARDED.includes(cmd)) {
@@ -1317,6 +1524,9 @@ const respond = async (cmd: string, args: unknown): Promise<unknown> => {
       if (name.endsWith('-nope')) throw `npm has no package named ${name}.`
       return { latest: '1.4.0', next: '2.0.0-beta.2' }
     }
+    case 'list_config_folders':
+      await delay(folderState === 'slow' ? 2000 : 40)
+      return listFolders(a.tools as Record<string, string>)
     case 'import_candidates':
       await delay(500)
       return importCandidates(a.payload as ConfigState)
