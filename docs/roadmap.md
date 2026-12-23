@@ -787,7 +787,7 @@ Copilot's `skill add`), so sharing links items one by one inside real folders, n
 2. **#177: a profile's instructions, commands, skills and agents can't be seen.** A read-only
    listing in the inspector and the CLI, flagging a Claude agent file Claude would skip, links
    with their targets, claude.ai's synced skills and Codex's `~/.agents/skills`.
-   **Built:** `list_config_folders` in the window, rpc and `envrouter contents`: instructions and
+   **Built in #229:** `list_config_folders` in the window, rpc and `envrouter contents`: instructions and
    Claude's imports, then each item by kind with its description and flags, never opening a login.
    No agent was run, so what's marked as skipped rests on the docs and source behind #176. Project
    and system settings, `COPILOT_SKILLS_DIRS`, Copilot's old snake_case keys, Qwen's disabled-skill
