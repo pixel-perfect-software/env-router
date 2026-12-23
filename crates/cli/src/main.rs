@@ -604,6 +604,9 @@ fn instruction_lines(lines: &mut Vec<String>, files: &[InstructionFile], home: &
                 indent = 4 + 2 * usize::from(import.hop)
             ));
         }
+        if file.partial {
+            lines.push("      There's more here than EnvRouter lists.".into());
+        }
     }
 }
 

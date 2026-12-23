@@ -4,7 +4,7 @@
 //! or a setting leads to one ([`Logins`]). Every agent is read on a thread of its own, so a slow
 //! folder leaves the others listed.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
@@ -78,6 +78,8 @@ pub struct InstructionFile {
     /// The file a click opens; none where `open_in_editor` would refuse it or it leads to a login.
     pub opens: Option<String>,
     pub imports: Vec<InstructionImport>,
+    /// There are more imports than were followed.
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -475,6 +477,16 @@ struct Reader {
     budget: Budget,
 }
 
+/// Following one instructions file's imports.
+struct ImportWalk {
+    hops: u8,
+    /// Each file met, and the hop it was met at, which ends a loop.
+    seen: HashMap<PathBuf, u8>,
+    found: Vec<InstructionImport>,
+    /// Stopped by the limit or the clock.
+    partial: bool,
+}
+
 /// The settings files read so far.
 #[derive(Default)]
 struct Settings {
@@ -583,10 +595,13 @@ impl Reader {
             ));
         }
         if names.is_empty() {
-            instructions.files.clone()
-        } else {
-            names
+            return instructions.files.clone();
         }
+        let mut once = HashSet::new();
+        names
+            .into_iter()
+            .filter(|name| once.insert(name.clone()))
+            .collect()
     }
 
     fn opens(&self, path: &Path, named: Named) -> Option<String> {
@@ -598,7 +613,6 @@ impl Reader {
     fn instructions(&self, descriptor: &ConfigFolder, names: &[String]) -> Vec<InstructionFile> {
         let rules = &descriptor.instructions;
         let mut loaded = false;
-        let mut seen = HashSet::new();
         names
             .iter()
             .map(|name| {
@@ -611,6 +625,7 @@ impl Reader {
                     problem: None,
                     opens: None,
                     imports: Vec::new(),
+                    partial: false,
                 };
                 let Ok(meta) = fs::symlink_metadata(&path) else {
                     return file;
@@ -627,16 +642,16 @@ impl Reader {
                             InstructionState::Shadowed
                         } else {
                             loaded = true;
-                            seen.insert(real);
                             if rules.import_hops > 0 {
-                                self.imports(
-                                    &path,
-                                    &text,
-                                    1,
-                                    rules.import_hops,
-                                    &mut seen,
-                                    &mut file.imports,
-                                );
+                                let mut walk = ImportWalk {
+                                    hops: rules.import_hops,
+                                    seen: HashMap::from([(real.clone(), 0)]),
+                                    found: Vec::new(),
+                                    partial: false,
+                                };
+                                self.imports(&path, &real, &text, 1, &mut walk);
+                                file.imports = walk.found;
+                                file.partial = walk.partial;
                             }
                             InstructionState::Loaded
                         };
@@ -651,26 +666,31 @@ impl Reader {
             .collect()
     }
 
-    /// The files `from`'s `@path` lines reach, depth first, up to `hops` deep. `seen` ends loops.
-    fn imports(
-        &self,
-        from: &Path,
-        text: &str,
-        hop: u8,
-        hops: u8,
-        seen: &mut HashSet<PathBuf>,
-        found: &mut Vec<InstructionImport>,
-    ) {
+    /// The files the `@path` lines of `text` reach, depth first. It was read at `from`, which is
+    /// `real` when no link leads there.
+    fn imports(&self, from: &Path, real: &Path, text: &str, hop: u8, walk: &mut ImportWalk) {
         for written in import_paths(text) {
-            if found.len() >= MAX_IMPORTS || Instant::now() >= self.budget.until {
+            if walk.found.len() >= MAX_IMPORTS || Instant::now() >= self.budget.until {
+                walk.partial = true;
                 return;
             }
+            // Claude Code resolves a path against the file that holds it, and its docs don't say
+            // which folder that is for a linked one: the link's, or else its target's.
             let resolve = |written: &str| -> PathBuf {
-                let base = from.parent().unwrap_or(from);
+                let written = config::expand_home(written, &self.home);
                 // `join` with an absolute path is that path.
-                base.join(config::expand_home(written, &self.home))
-                    .components()
-                    .collect()
+                let beside = |file: &Path| -> PathBuf {
+                    let base = file.parent().unwrap_or(file);
+                    base.join(&written).components().collect()
+                };
+                let path = beside(from);
+                if from != real && fs::symlink_metadata(&path).is_err() {
+                    let by_target = beside(real);
+                    if fs::symlink_metadata(&by_target).is_ok() {
+                        return by_target;
+                    }
+                }
+                path
             };
             let trimmed =
                 written.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'']);
@@ -694,14 +714,16 @@ impl Reader {
             };
             match self.logins.read(&path, Named::ByImport, INSTRUCTIONS_CAP) {
                 Ok((text, real, _)) => {
-                    if !seen.insert(real) {
+                    // Met again nearer the top it's listed again: what it imports is in reach now.
+                    if walk.seen.get(&real).is_some_and(|met| *met <= hop) {
                         continue;
                     }
+                    walk.seen.insert(real.clone(), hop);
                     import.state = ImportState::Loaded;
                     import.opens = self.opens(&path, Named::ByImport);
-                    found.push(import);
-                    if hop < hops {
-                        self.imports(&path, &text, hop + 1, hops, seen, found);
+                    walk.found.push(import);
+                    if hop < walk.hops {
+                        self.imports(&path, &real, &text, hop + 1, walk);
                     }
                     continue;
                 }
@@ -710,8 +732,8 @@ impl Reader {
                 Err(Refused::NotAFile) if !looks_like_a_file => continue,
                 Err(refused) => import.problem = Some(refused.sentence()),
             }
-            if seen.insert(path) {
-                found.push(import);
+            if walk.seen.insert(path, hop).is_none() {
+                walk.found.push(import);
             }
         }
     }
@@ -743,7 +765,20 @@ impl Reader {
                 _ if raw.contains('$') => "it holds a $, which EnvRouter doesn't expand",
                 None => "it isn't a full path, or one under ~, without `..`",
                 Some(dir) => {
-                    folders.push(self.kind_folder(&dir, kind, Scope::Setting, Some(name.clone())));
+                    // One the agent reads anyway, or named twice, is listed once.
+                    let same = |folder: &KindFolder| {
+                        let listed = Path::new(&folder.path);
+                        listed == dir
+                            || (identity(&dir).is_some() && identity(&dir) == identity(listed))
+                    };
+                    if !folders.iter().any(same) {
+                        folders.push(self.kind_folder(
+                            &dir,
+                            kind,
+                            Scope::Setting,
+                            Some(name.clone()),
+                        ));
+                    }
                     continue;
                 }
             };
@@ -1106,6 +1141,61 @@ mod tests {
     }
 
     #[test]
+    fn imports_of_a_linked_file_a_nearer_repeat_and_a_cut_off_list_are_told() {
+        let scratch = tempfile::tempdir().unwrap();
+        let home = &fs::canonicalize(scratch.path()).unwrap();
+        // The file is a link: `style.md` is beside its target, `local.md` beside the link.
+        write(
+            home,
+            "dotfiles/CLAUDE.md",
+            "@style.md @local.md @a.md @d.md",
+        );
+        for (file, text) in [
+            ("dotfiles/style.md", "x"),
+            ("c/local.md", "x"),
+            ("dotfiles/a.md", "@b.md"),
+            ("dotfiles/b.md", "@c.md"),
+            ("dotfiles/c.md", "@d.md"),
+            // First met at the last hop, then again at the first, where `e.md` is in reach.
+            ("dotfiles/d.md", "@e.md"),
+            ("dotfiles/e.md", "x"),
+        ] {
+            write(home, file, text);
+        }
+        link(home, "dotfiles/CLAUDE.md", "c/CLAUDE.md");
+        let claude = listed(home, None, "claude", Some("~/c"));
+        let found: Vec<(&str, u8)> = claude.instructions[0]
+            .imports
+            .iter()
+            .map(|import| {
+                assert_eq!(import.state, ImportState::Loaded, "{import:?}");
+                let name = Path::new(&import.path).file_name().unwrap();
+                (name.to_str().unwrap(), import.hop)
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("style.md", 1),
+                ("local.md", 1),
+                ("a.md", 1),
+                ("b.md", 2),
+                ("c.md", 3),
+                ("d.md", 4),
+                ("d.md", 1),
+                ("e.md", 2),
+            ]
+        );
+        assert!(!claude.instructions[0].partial);
+
+        let many: String = (0..=MAX_IMPORTS).map(|n| format!("@./{n}.md\n")).collect();
+        write(home, "m/CLAUDE.md", &many);
+        let claude = listed(home, None, "claude", Some("~/m"));
+        assert_eq!(claude.instructions[0].imports.len(), MAX_IMPORTS);
+        assert!(claude.instructions[0].partial);
+    }
+
+    #[test]
     fn a_login_is_never_read_through_a_link_or_an_import() {
         let scratch = tempfile::tempdir().unwrap();
         let home = &fs::canonicalize(scratch.path()).unwrap();
@@ -1164,8 +1254,8 @@ mod tests {
             home,
             "q/settings.json",
             r#"{ // JSONC
-              "context": { "fileName": ["TEAM.md", "../no.md"] },
-              "skills": { "directories": ["~/more", "relative", "$HOME/x"] } }"#,
+              "context": { "fileName": ["TEAM.md", "TEAM.md", "../no.md"] },
+              "skills": { "directories": ["~/more", "~/more/", "~/q/skills", "relative", "$HOME/x"] } }"#,
         );
         write(home, "q/TEAM.md", "team");
         write(home, "more/one/SKILL.md", &matter("one", "d"));
@@ -1279,6 +1369,7 @@ mod tests {
                     problem: None,
                     opens: None,
                 }],
+                partial: true,
             }],
             kinds: vec![ConfigKindListing {
                 kind: Kind::OutputStyles,
@@ -1312,7 +1403,7 @@ mod tests {
             json!({
                 "command": "claude", "folder": "/h/.claude", "isDefault": true, "status": "listed", "problem": null,
                 "instructions": [{ "name": "CLAUDE.md", "path": "/p", "target": null, "state": "shadowed", "problem": null, "opens": null,
-                    "imports": [{ "path": "/i", "hop": 1, "state": "missing", "problem": null, "opens": null }] }],
+                    "imports": [{ "path": "/i", "hop": 1, "state": "missing", "problem": null, "opens": null }], "partial": true }],
                 "kinds": [{ "kind": "outputStyles", "folders": [{ "path": "/k", "target": null, "scope": "defaultOnly", "setting": null,
                     "items": [{ "name": "n", "description": null, "path": "/n", "target": null, "from": null, "missing": ["name"],
                         "skipped": "fields", "problem": null, "opens": null }],

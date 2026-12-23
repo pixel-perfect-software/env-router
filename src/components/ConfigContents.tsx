@@ -39,8 +39,12 @@ export function ConfigContents({
   reading: boolean
 }) {
   const failed = folder?.status === 'failed'
-  // The agent's own default folder that was never made: nothing to say.
-  const quiet = folder?.status === 'absent' && folder.isDefault
+  // The agent's own default folder that was never made is nothing to say, though a folder it shares with other profiles may still hold some.
+  const quiet =
+    folder?.status === 'absent' &&
+    folder.isDefault &&
+    folder.unread.length === 0 &&
+    folder.kinds.every((kind) => kind.folders.every((f) => f.items.length === 0 && f.unread.length === 0 && !f.partial))
   return (
     <>
       {/* Mounted and never hidden, so what it comes to say is announced without moving focus. */}
@@ -69,7 +73,7 @@ const holdsInstructions = (folder: AgentFolder) => folder.instructions.some((fil
 
 /** The sentence for a folder that isn't there or holds nothing of the user's; none when there's something to list. */
 function nothingIn(folder: AgentFolder, home: string): string | null {
-  if (folder.status === 'absent') return "This folder doesn't exist yet."
+  if (folder.status === 'absent') return folder.isDefault ? null : "This folder doesn't exist yet."
   const own = folder.kinds.flatMap((kind) => kind.folders).filter((f) => f.scope === 'own')
   const held = holdsInstructions(folder) || folder.unread.length > 0 || own.some((f) => f.items.length > 0 || f.unread.length > 0 || f.partial)
   if (held) return null
@@ -194,6 +198,7 @@ function Instructions({ files, home, onOpen }: { files: InstructionFile[]; home:
               ]}
             />
             <Imports imports={file.imports} by={file.name} home={home} onOpen={onOpen} />
+            {file.partial && <Partial />}
           </li>
         ))}
       </ul>
@@ -300,7 +305,7 @@ function Folder({
       {folder.unread.map((entry) => (
         <CouldNotRead key={entry.path + entry.reason} entry={entry} home={home} />
       ))}
-      {folder.partial && <p className="px-1 text-caption text-ink-2">There's more here than EnvRouter lists.</p>}
+      {folder.partial && <Partial />}
     </div>
   )
 }
@@ -418,5 +423,7 @@ function Label({ id, children }: { id: string; children: ReactNode }) {
     </p>
   )
 }
+
+const Partial = () => <p className="px-1 text-caption text-ink-2">There's more here than EnvRouter lists.</p>
 
 const Warn = () => <StatusTile tone="warn" size={12} badge />

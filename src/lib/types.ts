@@ -393,6 +393,8 @@ export interface InstructionFile {
   /** The file a click opens; null where `open_in_editor` would refuse it or it leads to a login. */
   opens: string | null
   imports: InstructionImport[]
+  /** There are more imports than were followed. */
+  partial: boolean
 }
 
 /** `config_listing::InstructionImport`. `hop` is 1 for a file an instructions file imports itself. */

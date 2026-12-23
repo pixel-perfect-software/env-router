@@ -1206,7 +1206,7 @@ const item = (dir: string, name: string, description: string | null = null, more
 
 const instruction = (dir: string, name: string, state: InstructionFile['state'], more: Partial<InstructionFile> = {}): InstructionFile => {
   const path = `${dir}/${name}`
-  return { name, path, target: null, state, problem: null, opens: state === 'missing' ? null : path, imports: [], ...more }
+  return { name, path, target: null, state, problem: null, opens: state === 'missing' ? null : path, imports: [], partial: false, ...more }
 }
 
 const imported = (path: string, hop: number, state: InstructionImport['state'] = 'loaded', problem: string | null = null): InstructionImport => ({
