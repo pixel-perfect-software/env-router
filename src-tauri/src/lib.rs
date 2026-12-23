@@ -23,7 +23,9 @@ use envrouter_ops::commands::{self, ConfigFault, Located, Place, SaveOutcome, Se
 use envrouter_ops::editors::{Editor, EditorStatus};
 use envrouter_ops::shell::{self, FolderCheck, Preview, Shell, ShellStatus};
 use envrouter_ops::uninstall::{Caller, UninstallReport};
-use envrouter_ops::{last_folder, legacy_identifier, mcp_import, mcp_probe, mcp_registry, shims};
+use envrouter_ops::{
+    config_listing, last_folder, legacy_identifier, mcp_import, mcp_probe, mcp_registry, shims,
+};
 
 // Each command is a wrapper over `envrouter_ops::commands`, which the CLI's `rpc` mode calls by
 // the same names. Only the window's own concerns live here: the tray and the async runtime.
@@ -341,6 +343,16 @@ async fn import_candidates(
 }
 
 #[tauri::command]
+async fn list_config_folders(
+    app: AppHandle,
+    tools: BTreeMap<String, String>,
+) -> Result<Vec<config_listing::AgentFolder>> {
+    let home = home(&app)?;
+    blocking(move || commands::list_config_folders(&home, &tools, commands::CONFIG_FOLDERS_WAIT))
+        .await
+}
+
+#[tauri::command]
 fn parse_mcp_json(text: &str) -> Result<mcp_import::Pasted> {
     commands::parse_mcp_json(text)
 }
@@ -494,6 +506,7 @@ window_commands![
     npm_dist_tags,
     get_mcp_tools,
     import_candidates,
+    list_config_folders,
     parse_mcp_json,
     search_mcp_registry,
     uninstall,

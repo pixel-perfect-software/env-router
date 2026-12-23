@@ -13,6 +13,8 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 toml.workspace = true
+# Frontmatter is read with its token API alone (`ops::frontmatter`).
+yaml-rust2 = { version = "0.13", default-features = false }
 http = "1"
 jsonc-parser = { version = "0.34", features = ["cst", "serde"] }
 nix = { workspace = true, features = ["signal", "user"] }

@@ -13,9 +13,9 @@ use crate::config_folder::ConfigFolder;
 
 const REGISTRY: &str = include_str!("../../../src/lib/agents.json");
 
-/// One registry entry. The window's display fields (`label`, `defaultPath`, `install`, `note`, `mark`) are
-/// skipped; Rust needs only what goes into `config.agents`, the folder check's `loginOverrides` and
-/// the config folder's `config`. The same goes inside `ide`: its `note` is the
+/// One registry entry. The window's display fields (`label`, `install`, `note`, `mark`) are
+/// skipped; Rust needs only what goes into `config.agents`, the folder check's `loginOverrides`, and
+/// the config folder's `config` and `defaultPath`. The same goes inside `ide`: its `note` is the
 /// window's own line for the Editors popover, which `IdeHook` ignores, so never put
 /// `deny_unknown_fields` on `IdeHook` (the CLI would fail to read this registry) and don't save the note.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -24,6 +24,8 @@ pub struct KnownAgent {
     /// The command the shim stands in for, and the key in `Profile::tools` and `agents`.
     pub command: String,
     pub env_var: String,
+    /// The `~`-based folder the agent uses when its variable is unset.
+    pub default_path: String,
     /// Variables that, exported non-empty in a terminal, replace the login in the agent's routed
     /// folder, highest precedence first. Only the folder check reads them, from the registry this
     /// binary embeds, so they're never part of `config.agents` (or the config version).

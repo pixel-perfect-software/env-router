@@ -365,3 +365,84 @@ export type RegistryInput =
   | { field: 'header'; name: string; hint: string; secret: boolean }
   | { field: 'arg'; index: number; hint: string; secret: boolean }
   | { field: 'url'; hint: string }
+
+/** `config_listing::AgentFolder`: what one agent's config folder holds, for one profile. */
+export interface AgentFolder {
+  command: string
+  /** Absolute, or as typed when it can't be used. */
+  folder: string
+  /** The profile leaves the agent's variable unset, so this is the folder it uses by itself. */
+  isDefault: boolean
+  /** absent: the folder isn't there; folders every profile reads are still listed. */
+  status: 'listed' | 'absent' | 'failed'
+  /** Why it failed. */
+  problem: string | null
+  instructions: InstructionFile[]
+  kinds: ConfigKindListing[]
+  /** The settings file, when it can't be read. */
+  unread: Unread[]
+}
+
+/** `config_listing::InstructionFile`. `shadowed`: the agent reads an earlier file instead. */
+export interface InstructionFile {
+  name: string
+  path: string
+  target: string | null
+  state: 'loaded' | 'shadowed' | 'empty' | 'missing' | 'unread'
+  problem: string | null
+  /** The file a click opens; null where `open_in_editor` would refuse it or it leads to a login. */
+  opens: string | null
+  imports: InstructionImport[]
+}
+
+/** `config_listing::InstructionImport`. `hop` is 1 for a file an instructions file imports itself. */
+export interface InstructionImport {
+  path: string
+  hop: number
+  state: 'loaded' | 'missing' | 'unread'
+  problem: string | null
+  opens: string | null
+}
+
+/** `config_listing::ConfigKindListing` */
+export interface ConfigKindListing {
+  kind: 'rules' | 'skills' | 'commands' | 'agents' | 'outputStyles'
+  folders: KindFolder[]
+}
+
+/** `config_listing::KindFolder`: one folder the agent looks in for a kind. */
+export interface KindFolder {
+  path: string
+  target: string | null
+  /** shared: every profile reads it. defaultOnly: read only while the variable is unset. */
+  scope: 'own' | 'shared' | 'defaultOnly' | 'setting'
+  /** The setting that names it, such as `skillDirectories`. */
+  setting: string | null
+  items: ConfigFolderItem[]
+  unread: Unread[]
+  /** There's more than EnvRouter listed. */
+  partial: boolean
+}
+
+/** `config_listing::ConfigFolderItem` */
+export interface ConfigFolderItem {
+  name: string
+  description: string | null
+  /** The item in its folder: the link, not its target. */
+  path: string
+  target: string | null
+  /** Where the agent got it, for one it fills in itself: "claude.ai". */
+  from: string | null
+  /** Required fields it lacks. */
+  missing: string[]
+  /** Set only where the agent is known to skip the item. */
+  skipped: 'fields' | 'link' | null
+  problem: string | null
+  opens: string | null
+}
+
+/** `config_folder::Unread`: something that couldn't be read, and why. */
+export interface Unread {
+  path: string
+  reason: string
+}

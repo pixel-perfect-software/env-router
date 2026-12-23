@@ -54,7 +54,7 @@
           "name": "field",
           "required": [],
           "links": { "folder": "unchecked", "item": "followed" },
-          "managed": ["synced"]
+          "managed": [{ "entry": "synced", "from": "claude.ai" }]
         },
         {
           "kind": "commands",
@@ -72,6 +72,7 @@
           "nested": true,
           "name": "field",
           "required": ["name", "description"],
+          "skipsWithout": true,
           "links": { "folder": "unchecked", "item": "unchecked" }
         },
         {
@@ -132,7 +133,9 @@
           "nested": false,
           "name": "field",
           "required": [],
-          "links": { "folder": "unchecked", "item": "followed" }
+          "links": { "folder": "unchecked", "item": "followed" },
+          "alsoInDefault": ["~/.agents/skills"],
+          "dirsIn": { "file": "settings.json", "key": ["skillDirectories"] }
         },
         {
           "kind": "agents",
@@ -196,9 +199,10 @@
           "dir": "skills",
           "item": { "folder": "SKILL.md" },
           "nested": true,
-          "name": "field",
+          "name": "fieldOrTarget",
           "required": ["description"],
-          "links": { "folder": "followed", "item": "followed" },
+          "skipsWithout": true,
+          "links": { "folder": "followed", "item": "followed", "marker": "ignored" },
           "alsoIn": ["~/.agents/skills"]
         },
         {
@@ -208,6 +212,7 @@
           "nested": true,
           "name": "field",
           "required": ["name", "description", "developer_instructions"],
+          "skipsWithout": true,
           "links": { "folder": "followed", "item": "followed" }
         }
       ],
@@ -236,7 +241,13 @@
     },
     "mcpFiles": { "userFile": "settings.json", "defaultDir": "~/.qwen", "projectFiles": [".qwen/settings.json"] },
     "config": {
-      "instructions": { "files": ["QWEN.md", "AGENTS.md"], "read": "all", "importHops": 0, "links": "followed" },
+      "instructions": {
+        "files": ["QWEN.md", "AGENTS.md"],
+        "read": "all",
+        "importHops": 0,
+        "links": "followed",
+        "namesIn": { "file": "settings.json", "key": ["context", "fileName"] }
+      },
       "kinds": [
         {
           "kind": "rules",
@@ -254,8 +265,10 @@
           "nested": false,
           "name": "field",
           "required": ["name", "description"],
+          "skipsWithout": true,
           "links": { "folder": "followed", "item": "followed" },
-          "alsoIn": ["~/.agents/skills"]
+          "alsoIn": ["~/.agents/skills"],
+          "dirsIn": { "file": "settings.json", "key": ["skills", "directories"] }
         },
         {
           "kind": "commands",
@@ -273,6 +286,7 @@
           "nested": false,
           "name": "field",
           "required": ["name", "description"],
+          "skipsWithout": true,
           "links": { "folder": "followed", "item": "followed" }
         },
         {

@@ -16,7 +16,10 @@ use serde::{Deserialize, Serialize};
 use crate::editors::{self, Editor, EditorStatus};
 use crate::shell::{self, FolderCheck, Preview, Shell, ShellStatus};
 use crate::uninstall::{self, AppData, Caller, UninstallReport};
-use crate::{checked_once, installed, mcp_clash, mcp_import, mcp_probe, mcp_registry, npm, shims};
+use crate::{
+    checked_once, config_listing, installed, mcp_clash, mcp_import, mcp_probe, mcp_registry, npm,
+    shims,
+};
 
 pub fn get_config(home: &Path) -> Result<ConfigState> {
     config::load_or_init(&paths::root(home))
@@ -750,6 +753,21 @@ pub fn mcp_tools(home: &Path) -> Result<BTreeMap<String, Vec<mcp_probe::ToolInfo
 /// MCP servers the agents already define in their own files. Only reads them.
 pub fn import_candidates(home: &Path, payload: &ConfigState) -> Vec<mcp_import::ImportCandidate> {
     mcp_import::candidates(payload, home)
+}
+
+/// How long the window and rpc wait for [`list_config_folders`].
+pub const CONFIG_FOLDERS_WAIT: Duration = Duration::from_secs(2);
+
+/// What each agent's config folder holds, in registry order, answered within `wait`. `tools` is
+/// command to folder as typed, a profile's or an unsaved edit's. Only reads, and fails only when
+/// config.json is there but can't be read: the other profiles' logins aren't known then.
+pub fn list_config_folders(
+    home: &Path,
+    tools: &BTreeMap<String, String>,
+    wait: Duration,
+) -> Result<Vec<config_listing::AgentFolder>> {
+    let saved = config::load(&paths::root(home))?;
+    Ok(config_listing::list(home, saved.as_ref(), tools, wait))
 }
 
 /// MCP servers in text the user pasted, such as a README's snippet.

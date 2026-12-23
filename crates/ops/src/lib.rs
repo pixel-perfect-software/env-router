@@ -5,7 +5,9 @@
 pub mod checked_once;
 pub mod commands;
 pub mod config_folder;
+pub mod config_listing;
 pub mod editors;
+mod frontmatter;
 pub mod installed;
 pub mod last_folder;
 pub mod legacy_identifier;
