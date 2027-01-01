@@ -16,7 +16,7 @@ toml.workspace = true
 # Frontmatter is read with its token API alone (`ops::frontmatter`).
 yaml-rust2 = { version = "0.13", default-features = false }
 http = "1"
-jsonc-parser = { version = "0.34", features = ["cst", "serde"] }
+jsonc-parser = { version = "0.35", features = ["cst", "serde"] }
 nix = { workspace = true, features = ["signal", "user"] }
 # What rmcp spawns servers with; used directly so a check can signal a server's process group.
 process-wrap = { version = "11", default-features = false, features = ["tokio1", "process-group", "kill-on-drop"] }
