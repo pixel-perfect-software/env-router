@@ -92,7 +92,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # The runner's rustup installs the version rust-toolchain.toml pins.
       - run: rustup show active-toolchain || rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-about@0.9.3
       - run: pnpm install --frozen-lockfile
@@ -190,7 +190,7 @@ jobs:
         with:
           name: windows-helper
           path: target/x86_64-pc-windows-gnu/helpers
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-about@0.9.3
       - run: pnpm install --frozen-lockfile
@@ -259,7 +259,7 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: rustup show active-toolchain || rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-about@0.9.3
       # The notices read node_modules for the window's packages.
@@ -324,7 +324,7 @@ jobs:
         with:
           name: windows-helper
           path: target/x86_64-pc-windows-gnu/helpers
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-about@0.9.3
       # The notices read node_modules for the window's packages.
